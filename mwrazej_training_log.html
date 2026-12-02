@@ -326,6 +326,80 @@ select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csv
 .stats-bar{position:absolute;left:0;top:50%;height:6px;transform:translateY(-50%);background:var(--pink3);border-radius:3px;max-width:60%}
 .stats-km b{position:relative;font-weight:600}
 @media(max-width:600px){.stats-row{grid-template-columns:34px 1.6fr 1fr 1.2fr 1fr 1fr;font-size:11px;gap:4px}}
+/* Stats page: tabs, type filters, stacked charts, HR zones */
+:root{--cat1:#338ced;--cat2:#e76624;--cat3:#00a888;--cat4:#d28e05;--cat5:#e24d8b;--cat6:#0aac23;--cat7:#9887ef;--cat8:#eb6263;--catx:#5a6078;
+  --z1:#0f4a96;--z2:#1b64be;--z3:#257de0;--z4:#519ced;--z5:#84b9f3;--z6:#b6d5f8;--z7:#cce3fd}
+body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2a600;--cat5:#ee7fac;--cat6:#008a17;--cat7:#6a4ce2;--cat8:#ec4647;--catx:#98a2b3;
+  --z1:#84b9f3;--z2:#6aabf1;--z3:#338ced;--z4:#2370cd;--z5:#1b64be;--z6:#0f4a96;--z7:#0e3d7e}
+.st-tabs{display:flex;gap:4px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px;margin-bottom:12px}
+.st-tab{flex:1;font:inherit;font-size:12px;font-weight:600;padding:8px 6px;border:0;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
+.st-tab.on{background:var(--surface3);color:var(--text);box-shadow:inset 0 -2px 0 var(--pink)}
+.st-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.st-seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.st-seg button{font:inherit;font-size:11px;padding:6px 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.st-seg button+button{border-left:1px solid var(--border)}
+.st-seg button.on{background:var(--surface3);color:var(--text);font-weight:600}
+.st-year{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--text)}
+.st-year button{font:inherit;background:transparent;border:1px solid var(--border2);color:var(--muted);border-radius:6px;padding:3px 9px;cursor:pointer}
+.st-filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;align-items:center}
+.st-chip{font:inherit;font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid var(--border2);background:var(--surface);color:var(--text);cursor:pointer}
+.st-chip i{width:9px;height:9px;border-radius:3px;display:inline-block;flex:none}
+.st-chip b{font-weight:500;color:var(--muted);font-size:11px}
+.st-chip.off{color:var(--muted2);background:transparent;border-style:dashed;text-decoration:line-through}
+.st-chip.off i{opacity:.3}
+.st-chip-link{font-size:11px;color:var(--pink);cursor:pointer;background:none;border:0;font:inherit;font-size:11px;padding:4px}
+.st-card{margin-top:14px}
+.st-card .card-header{flex-wrap:wrap;gap:8px}
+.st-note{font-size:11px;color:var(--muted);line-height:1.5}
+.st-chart{position:relative;height:150px;margin:8px 0 0 30px}
+.st-grid{position:absolute;left:0;right:0;border-top:1px solid var(--border);pointer-events:none}
+.st-grid span{position:absolute;right:calc(100% + 4px);top:-6px;font-size:9px;color:var(--muted);white-space:nowrap}
+.st-grid.base{border-top-color:var(--border2)}
+.st-cols{position:absolute;inset:0;display:flex;align-items:flex-end;gap:2px}
+.st-col{flex:1;height:100%;display:flex;flex-direction:column-reverse;align-items:center;cursor:pointer;min-width:0}
+.st-col:hover .st-stack{filter:brightness(1.12)}
+.st-col.picked .st-stack{outline:2px solid var(--text);outline-offset:1px;border-radius:4px 4px 0 0}
+.st-stack{width:72%;max-width:26px;display:flex;flex-direction:column-reverse;gap:2px}
+.st-stack div{width:100%}
+.st-stack div:last-child{border-radius:4px 4px 0 0}
+.st-xlab{display:flex;gap:2px;margin-left:30px;margin-top:4px}
+.st-xlab span{flex:1;text-align:center;font-size:9px;color:var(--muted);white-space:nowrap;overflow:visible;min-width:0}
+.st-legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px;font-size:11px;color:var(--muted)}
+.st-legend span{display:inline-flex;align-items:center;gap:5px}
+.st-legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.st-bubble{position:absolute;z-index:20;background:var(--surface3);border:1px solid var(--border2);border-radius:8px;padding:8px 12px;min-width:160px;max-width:230px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:none}
+.st-type-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.6fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
+.st-type-row:last-child{border-bottom:0}
+.st-type-name{display:flex;align-items:center;gap:7px;min-width:0}
+.st-type-name i{width:9px;height:9px;border-radius:3px;flex:none}
+.st-type-name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-type-sub{font-size:10px;color:var(--muted);margin-top:2px}
+.st-hbar{height:8px;background:var(--surface2);border-radius:4px;overflow:hidden}
+.st-hbar div{height:100%;border-radius:0 4px 4px 0}
+.st-type-val{text-align:right;font-weight:600;white-space:nowrap}
+.st-type-val small{display:block;font-weight:400;font-size:10px;color:var(--muted)}
+.st-zbar{display:flex;gap:2px;height:22px;border-radius:5px;overflow:hidden;margin:6px 0 4px}
+.st-zbar.thin{height:8px;border-radius:4px;margin:4px 0 0}
+.st-zbar div{height:100%;min-width:0}
+.st-zleg{display:grid;grid-template-columns:auto 1fr auto auto;gap:6px 12px;align-items:center;font-size:12px;margin-top:10px}
+.st-zleg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.st-zleg .muted{color:var(--muted);font-size:11px}
+.st-zleg b{text-align:right;font-weight:600}
+.st-ztable{margin-top:6px;font-size:12px}
+.st-zrow{display:grid;gap:4px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border)}
+.st-zrow:last-child{border-bottom:0}
+.st-zrow span{text-align:right;font-variant-numeric:tabular-nums}
+.st-zrow span.l{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-zrow.head{font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.st-zrow .zero{color:var(--muted2)}
+.st-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
+.st-kpi{background:var(--surface2);border-radius:8px;padding:9px 10px}
+.st-kpi .v{font-size:16px;font-weight:700}
+.st-kpi .l{font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.zone-edit-row{display:grid;grid-template-columns:14px 1fr 64px 18px 70px;gap:8px;align-items:center;margin-bottom:8px}
+.zone-edit-row i{width:12px;height:12px;border-radius:3px}
+.zone-edit-row .from{font-size:12px;color:var(--muted);text-align:right}
+@media(max-width:600px){.st-chart{height:130px}.st-kpi .v{font-size:14px}.st-zrow{font-size:11px}}
 /* Day view, events, week dots */
 .day-list{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .day-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface2);border-radius:8px;cursor:pointer}
@@ -819,12 +893,7 @@ select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csv
 <!-- TRAINING PLANS -->
 <div class="page" id="page-stats">
   <div class="page-header">
-    <div><div class="page-title">Stats</div><div class="page-sub">Your year, month by month.</div></div>
-    <div class="header-btns">
-      <button class="btn btn-outline btn-sm" onclick="changeStatsYear(-1)">‹</button>
-      <span id="stats-year" style="font-size:13px;font-weight:600;padding:0 8px;color:var(--text)"></span>
-      <button class="btn btn-outline btn-sm" onclick="changeStatsYear(1)">›</button>
-    </div>
+    <div><div class="page-title">Stats</div><div class="page-sub">Your training by type, time, and heart-rate zone.</div></div>
   </div>
   <div id="stats-body"></div>
 </div>
@@ -1299,7 +1368,7 @@ function renderDash(){
   renderStrengthRecovery();
 }
 
-function minsToHM(m){var h=Math.floor(m/60),mm=Math.round(m%60);return h+'h '+mm+'m';}
+function minsToHM(m){m=Math.round(m);var h=Math.floor(m/60),mm=m%60;return h+'h '+mm+'m';}
 function minsToHHMM(m){var h=Math.floor(m/60),mm=Math.round(m%60);return h+':'+(mm<10?'0':'')+mm;}
 
 function renderWeekRow(){
@@ -4256,7 +4325,11 @@ function processNextStravaItem(){
   }
   if(stravaSubtypeQueue.length>0){
     setTimeout(showStravaSubtypePrompt,150);
+    return;
   }
+  // Everything from this sync is in the log: quietly pull heart-rate
+  // recordings for new activities (and a batch of older ones) for HR zones.
+  setTimeout(function(){stravaLoadHrData({quiet:true,limit:40});},800);
 }
 
 function showStravaMatchModal(item){
@@ -5238,49 +5311,542 @@ function stravaMaybeRaceAnswer(yes){
   openRaceFinish(race.id,{celebrate:true,onDone:function(){processNextStravaItem();}});
 }
 
-// ─── STATS PAGE: monthly breakdown for a year ───────────────────────────────
+// ─── STATS PAGE ─────────────────────────────────────────────────────────────
+// Tabs (All / Running / Cross training), per-type include/exclude filters,
+// stacked volume chart, type breakdown, and heart-rate zones. Zones use the
+// heart-rate stream Strava keeps for each activity (stored as a 5-bpm
+// histogram in DB.hrHist, keyed by Strava id); activities without a stream
+// can fall back to their average HR.
 var statsYear=new Date().getFullYear();
-function changeStatsYear(d){statsYear+=d;renderStats();}
+var statsTab='all';       // all | primary | cross
+var statsRange='year';    // year | 12w | 4w
+var statsMetric='time';   // time | dist | vert
+var statsZoneUnit='pct';  // pct | time
+var statsPicked=null;     // bucket key with an open bubble
+var MONTHS_SHORT=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function changeStatsYear(d){statsYear+=d;statsRange='year';statsPicked=null;renderStats();}
+function setStatsTab(t){statsTab=t;statsPicked=null;renderStats();}
+function setStatsRange(r){statsRange=r;statsPicked=null;renderStats();}
+function setStatsMetric(m){statsMetric=m;statsPicked=null;renderStats();}
+function setStatsZoneUnit(u){statsZoneUnit=u;renderStats();}
+
+function statsRunTypeLabel(r){
+  if(r.runType==='hike')return'Hike';
+  if(r.terrain==='trail')return'Trail run';
+  if(r.terrain==='treadmill')return'Treadmill run';
+  return'Road run';
+}
+// Every run/ride/cross-training entry, flattened for the stats page.
+function statsAllItems(){
+  var cyc=isCycling(),out=[];
+  (DB.runs||[]).forEach(function(r){
+    if(!r.date)return;
+    out.push({date:r.date,group:(cyc?!!r.bikeType:!r.bikeType)?'primary':'cross',
+      type:r.bikeType?r.bikeType+' ride':statsRunTypeLabel(r),
+      dur:pf(r.dur),dist:pf(r.dist),vert:pf(r.vert),hr:pf(r.hr),stravaId:r.stravaId?String(r.stravaId):''});
+  });
+  (DB.crosses||[]).forEach(function(r){
+    if(!r.date)return;
+    out.push({date:r.date,group:'cross',type:String(r.subtype||'Cross Train').trim()||'Cross Train',
+      dur:pf(r.dur),dist:pf(r.dist),vert:pf(r.vert),hr:pf(r.hr),stravaId:r.stravaId?String(r.stravaId):''});
+  });
+  return out;
+}
+function statsInTab(it){return statsTab==='all'||it.group===statsTab;}
+function statsPrimaryLabel(){return isCycling()?'Riding':'Running';}
+
+// Colors follow the activity type, not its rank in the current view: each tab
+// orders its types by all-time hours once, so filters and date ranges never
+// repaint them. Past eight types, the rest share one "Other" gray.
+var STATS_KNOWN=['Trail run','Road run','Treadmill run','Hike'];
+function statsTypeColors(all){
+  var hrs={};
+  all.filter(statsInTab).forEach(function(it){hrs[it.type]=(hrs[it.type]||0)+it.dur;});
+  var types=Object.keys(hrs).sort(function(a,b){
+    var ka=STATS_KNOWN.indexOf(a),kb=STATS_KNOWN.indexOf(b);
+    if(ka>-1||kb>-1)return(ka<0?99:ka)-(kb<0?99:kb);
+    return hrs[b]-hrs[a]||a.localeCompare(b);
+  });
+  var map={};
+  types.forEach(function(t,i){map[t]=i<8?'var(--cat'+(i+1)+')':'var(--catx)';});
+  return map;
+}
+function statsExcluded(){return Array.isArray(DB.statsExcluded)?DB.statsExcluded:[];}
+function toggleStatsType(t){
+  var ex=statsExcluded().slice(),i=ex.indexOf(t);
+  if(i>-1)ex.splice(i,1);else ex.push(t);
+  DB.statsExcluded=ex;save();statsPicked=null;renderStats();
+}
+function setStatsTypesAll(on,typesCsv){
+  var types=JSON.parse(decodeURIComponent(typesCsv));
+  var ex=statsExcluded().filter(function(t){return types.indexOf(t)===-1;});
+  if(!on)ex=ex.concat(types);
+  DB.statsExcluded=ex;save();statsPicked=null;renderStats();
+}
+
+// Date range and the buckets the charts use (months, weeks, or days).
+function statsBounds(){
+  if(statsRange==='year'){
+    var y=String(statsYear);
+    return{from:y+'-01-01',to:y+'-12-31',buckets:MONTHS_SHORT.map(function(m,i){return{key:y+'-'+String(i+1).padStart(2,'0'),lbl:m,long:m+' '+y};}),
+      keyOf:function(d){return d.slice(0,7);},per:'month'};
+  }
+  var weeks=statsRange==='12w'?12:4,mon=mondayOf(todayISO());
+  var from=addDaysISO(mon,-(weeks-1)*7),to=addDaysISO(mon,6),b=[];
+  var fmt=function(iso){var d=parseLocalDate(iso);return MONTHS_SHORT[d.getMonth()]+' '+d.getDate();};
+  if(weeks===12){
+    for(var i=0;i<12;i++){var k=addDaysISO(from,i*7);b.push({key:k,lbl:i%2?'':fmt(k),long:'Week of '+fmt(k)});}
+    return{from:from,to:to,buckets:b,keyOf:function(d){return mondayOf(d);},per:'week'};
+  }
+  for(var j=0;j<28;j++){var dk=addDaysISO(from,j),dd=parseLocalDate(dk);b.push({key:dk,lbl:j%7===0?fmt(dk):'',long:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dd.getDay()]+' '+fmt(dk)});}
+  return{from:from,to:to,buckets:b,keyOf:function(d){return d;},per:'day'};
+}
+
+// ─── Heart-rate zones ───────────────────────────────────────────────────────
+var HR_BIN=5;
+function hrZonesFromMax(maxHr,n){
+  n=n||5;
+  var pcts={3:[.7,.85],4:[.65,.75,.85],5:[.6,.7,.8,.9],6:[.55,.65,.75,.85,.92],7:[.55,.62,.7,.78,.85,.92]}[n];
+  return pcts.map(function(p){return Math.round(maxHr*p);});
+}
+function hrZonesFromLthr(lthr){
+  // Friel-style running zones off lactate-threshold HR.
+  return[.85,.9,.95,1].map(function(p){return Math.round(lthr*p);});
+}
+function hrZoneCfg(){
+  var z=DB.hrZones;
+  if(z&&Array.isArray(z.tops)&&z.tops.length>=2)return z;
+  var tops=hrZonesFromMax(190,5);
+  return{tops:tops,names:['Recovery','Endurance','Tempo','Threshold','Max'],maxHr:190,placeholder:true};
+}
+function hrZoneColor(i,n){return'var(--z'+(Math.round(i*6/Math.max(1,n-1))+1)+')';}
+function hrZoneName(cfg,i){return'Z'+(i+1)+((cfg.names&&cfg.names[i])?' '+cfg.names[i]:'');}
+function hrZoneRange(cfg,i){
+  var t=cfg.tops;
+  if(i===0)return'< '+t[0];
+  if(i===t.length)return t[t.length-1]+'+';
+  return t[i-1]+'–'+(t[i]-1);
+}
+// Seconds in each zone from a 5-bpm histogram. A bin that straddles a zone
+// edge is split by how many of its whole-bpm values fall on each side.
+function hrHistToZones(h,tops){
+  var n=tops.length+1,out=new Array(n).fill(0);
+  if(!h||!Array.isArray(h.s))return out;
+  h.s.forEach(function(sec,i){
+    if(!sec)return;
+    var b0=h.lo+i*HR_BIN;
+    for(var v=b0;v<b0+HR_BIN;v++){
+      var z=0;while(z<tops.length&&v>=tops[z])z++;
+      out[z]+=sec/HR_BIN;
+    }
+  });
+  return out;
+}
+function hrZoneOfBpm(bpm,tops){var z=0;while(z<tops.length&&bpm>=tops[z])z++;return z;}
+// Zone seconds for one activity: from its stream when we have it, else
+// (if allowed) the whole moving time in the zone of its average HR.
+function statsItemZones(it,cfg,estimate){
+  var hist=it.stravaId&&DB.hrHist?DB.hrHist[it.stravaId]:null;
+  if(hist&&hist.s){
+    var z=hrHistToZones(hist,cfg.tops);
+    return{src:'stream',z:z};
+  }
+  if(estimate&&it.hr>0&&it.dur>0){
+    var e=new Array(cfg.tops.length+1).fill(0);
+    e[hrZoneOfBpm(it.hr,cfg.tops)]=it.dur*60;
+    return{src:'avg',z:e};
+  }
+  return null;
+}
+
+function hrHistFromStream(time,hr){
+  var bins={},lo=Infinity,hi=-Infinity;
+  for(var i=0;i<hr.length-1;i++){
+    var dt=time[i+1]-time[i],v=hr[i];
+    // Skip paused gaps (auto-pause, stops) and junk readings.
+    if(!(dt>0&&dt<=30)||!(v>=30&&v<=240))continue;
+    var b=Math.floor(v/HR_BIN);
+    bins[b]=(bins[b]||0)+dt;
+    if(b<lo)lo=b;if(b>hi)hi=b;
+  }
+  if(lo===Infinity)return null;
+  var s=[];for(var k=lo;k<=hi;k++)s.push(Math.round(bins[k]||0));
+  return{lo:lo*HR_BIN,s:s};
+}
+
+var hrFetch={busy:false,msg:''};
+function statsHrTodo(){
+  var have=DB.hrHist||{},seen={},todo=[];
+  [DB.runs,DB.crosses,DB.strengths,DB.recoveries].forEach(function(arr){
+    (arr||[]).forEach(function(r){
+      var id=r.stravaId?String(r.stravaId):'';
+      if(!id||seen[id]||!(pf(r.hr)>0)||Object.prototype.hasOwnProperty.call(have,id))return;
+      seen[id]=1;todo.push({id:id,date:r.date||''});
+    });
+  });
+  todo.sort(function(a,b){return b.date.localeCompare(a.date);});
+  return todo;
+}
+// Pull heart-rate streams from Strava for logged activities that don't have
+// one yet, newest first. Strava allows about 100 reads per 15 minutes, so each
+// run takes a batch and the rest wait for the next tap (or the next sync).
+async function stravaLoadHrData(opts){
+  opts=opts||{};
+  if(hrFetch.busy||!DB.stravaTokens||!DB.stravaTokens.accessToken)return;
+  var todo=statsHrTodo().slice(0,opts.limit||80);
+  if(!todo.length){if(!opts.quiet){hrFetch.msg='All heart-rate data is loaded.';renderStats();}return;}
+  hrFetch.busy=true;hrFetch.msg='Loading heart-rate data… 0 of '+todo.length;
+  if(!opts.quiet)renderStats();
+  var done=0,stopped='';
+  try{
+    var token=await stravaGetValidToken();
+    if(!token){hrFetch.busy=false;hrFetch.msg='';return;}
+    if(!DB.hrHist)DB.hrHist={};
+    for(var i=0;i<todo.length;i++){
+      var resp=await fetch('https://www.strava.com/api/v3/activities/'+todo[i].id+'/streams?keys=time,heartrate&key_by_type=true',
+        {headers:{'Authorization':'Bearer '+token}});
+      if(resp.status===429){stopped='Strava\'s rate limit was reached. Try again in 15 minutes.';break;}
+      if(resp.status===401){stopped='Strava sign-in expired. Reconnect Strava in Settings.';break;}
+      if(resp.status===404||resp.status===403){DB.hrHist[todo[i].id]=0;done++;continue;}
+      if(!resp.ok){stopped='Strava error '+resp.status+'.';break;}
+      var data=await resp.json();
+      var h=data&&data.heartrate&&data.time?hrHistFromStream(data.time.data||[],data.heartrate.data||[]):null;
+      DB.hrHist[todo[i].id]=h||0;
+      done++;
+      hrFetch.msg='Loading heart-rate data… '+done+' of '+todo.length;
+      if(done%10===0){save();if(!opts.quiet)renderStats();}
+    }
+  }catch(e){stopped='Could not reach Strava ('+e.message+').';}
+  hrFetch.busy=false;
+  save();
+  var left=statsHrTodo().length;
+  hrFetch.msg=stopped||('Loaded heart-rate data for '+done+' activit'+(done===1?'y':'ies')+'.'+(left?' '+left+' more to go: Strava allows about 100 per 15 minutes, so tap again later.':''));
+  if(document.getElementById('page-stats')&&document.getElementById('page-stats').classList.contains('active'))renderStats();
+}
+
+function openHrZonesModal(){
+  closeAllModals();
+  var cfg=hrZoneCfg();
+  hrZoneDraft={tops:cfg.tops.slice(),names:(cfg.names||[]).slice(),maxHr:cfg.maxHr||'',lthr:cfg.lthr||''};
+  var wrap=document.createElement('div');
+  wrap.className='modal-overlay';
+  wrap.innerHTML='<div class="modal" style="max-width:440px"><div class="modal-title">Heart-rate zones<button class="modal-close" onclick="closeAllModals()">✕</button></div><div id="hrz-body"></div></div>';
+  wrap.addEventListener('click',function(e){if(e.target===wrap)closeAllModals();});
+  document.getElementById('modal-container').appendChild(wrap);
+  renderHrZoneEditor();
+}
+var hrZoneDraft=null;
+function renderHrZoneEditor(){
+  var el=document.getElementById('hrz-body');if(!el)return;
+  var d=hrZoneDraft,n=d.tops.length+1;
+  var rows='';
+  for(var i=0;i<n;i++){
+    rows+='<div class="zone-edit-row"><i style="background:'+hrZoneColor(i,n)+'"></i>'+
+      '<input class="form-input" value="'+escHtml(d.names[i]||'')+'" placeholder="Z'+(i+1)+' name" oninput="hrZoneDraft.names['+i+']=this.value">'+
+      '<span class="from">'+(i===0?'0':d.tops[i-1])+'</span><span style="color:var(--muted);text-align:center">–</span>'+
+      (i<n-1?'<input class="form-input" type="number" inputmode="numeric" value="'+d.tops[i]+'" onchange="hrZoneSetTop('+i+',this.value)">':'<span class="from" style="text-align:left">max</span>')+
+      '</div>';
+  }
+  el.innerHTML=
+    '<div class="st-note" style="margin-bottom:12px">Each zone runs from its lower number up to (not including) the next zone\'s. Type your own numbers, or fill them from your max or threshold heart rate.</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">'+
+      '<div><label class="form-label">Max HR</label><div style="display:flex;gap:6px"><input class="form-input" id="hrz-max" type="number" inputmode="numeric" placeholder="e.g. 188" value="'+(d.maxHr||'')+'"><button class="btn btn-outline btn-sm" onclick="hrZoneFill(\'max\')">Fill</button></div></div>'+
+      '<div><label class="form-label">Threshold HR</label><div style="display:flex;gap:6px"><input class="form-input" id="hrz-lthr" type="number" inputmode="numeric" placeholder="e.g. 168" value="'+(d.lthr||'')+'"><button class="btn btn-outline btn-sm" onclick="hrZoneFill(\'lthr\')">Fill</button></div></div>'+
+    '</div>'+
+    '<div class="zone-edit-row" style="font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:4px"><span></span><span>Name</span><span style="text-align:right">From</span><span></span><span>Up to</span></div>'+
+    rows+
+    '<div style="display:flex;gap:8px;margin:4px 0 16px">'+
+      (n<7?'<button class="btn btn-outline btn-sm" onclick="hrZoneCount(1)">+ Add zone</button>':'')+
+      (n>3?'<button class="btn btn-outline btn-sm" onclick="hrZoneCount(-1)">− Remove zone</button>':'')+
+    '</div>'+
+    '<div id="hrz-err" style="color:var(--red);font-size:11px;margin-bottom:8px"></div>'+
+    '<div style="display:flex;gap:8px"><button class="btn btn-pink" style="flex:1;justify-content:center" onclick="saveHrZones()">Save zones</button><button class="btn btn-outline" onclick="closeAllModals()">Cancel</button></div>';
+}
+function hrZoneSetTop(i,v){hrZoneDraft.tops[i]=parseInt(v,10)||0;renderHrZoneEditor();}
+function hrZoneReadInputs(){
+  var m=document.getElementById('hrz-max'),l=document.getElementById('hrz-lthr');
+  if(m)hrZoneDraft.maxHr=parseInt(m.value,10)||'';
+  if(l)hrZoneDraft.lthr=parseInt(l.value,10)||'';
+}
+function hrZoneFill(kind){
+  hrZoneReadInputs();
+  var d=hrZoneDraft,err=document.getElementById('hrz-err');
+  if(kind==='max'){
+    if(!(d.maxHr>=120&&d.maxHr<=230)){if(err)err.textContent='Enter a max HR between 120 and 230 first.';return;}
+    d.tops=hrZonesFromMax(d.maxHr,d.tops.length+1);
+  }else{
+    if(!(d.lthr>=100&&d.lthr<=220)){if(err)err.textContent='Enter a threshold HR between 100 and 220 first.';return;}
+    d.tops=hrZonesFromLthr(d.lthr);
+    if(d.names.length<5)d.names=['Recovery','Endurance','Tempo','Threshold','Max'];
+    d.names=d.names.slice(0,5);
+  }
+  renderHrZoneEditor();
+}
+function hrZoneCount(delta){
+  hrZoneReadInputs();
+  var d=hrZoneDraft,n=d.tops.length+1+delta;
+  if(n<3||n>7)return;
+  if(d.maxHr)d.tops=hrZonesFromMax(d.maxHr,n);
+  else if(delta>0){var last=d.tops[d.tops.length-1];d.tops.push(last+10);}
+  else d.tops.pop();
+  d.names=d.names.slice(0,n);
+  renderHrZoneEditor();
+}
+function saveHrZones(){
+  hrZoneReadInputs();
+  var d=hrZoneDraft,err=document.getElementById('hrz-err');
+  for(var i=0;i<d.tops.length;i++){
+    if(!(d.tops[i]>=40&&d.tops[i]<=240)||(i&&d.tops[i]<=d.tops[i-1])){if(err)err.textContent='Zone numbers must go up from one zone to the next.';return;}
+  }
+  DB.hrZones={tops:d.tops.slice(),names:d.names.slice(0,d.tops.length+1).map(function(s){return String(s||'').trim();}),maxHr:d.maxHr||'',lthr:d.lthr||''};
+  save();closeAllModals();renderStats();
+}
+
+// ─── Rendering ──────────────────────────────────────────────────────────────
+function statsFmtMetric(v,m){
+  if(m==='time')return minsToHM(v);
+  if(m==='dist')return(v>=100?Math.round(v):v.toFixed(1))+' km';
+  return Math.round(v).toLocaleString()+' m';
+}
+function statsMetricOf(it,m){return m==='time'?it.dur:m==='dist'?it.dist:it.vert;}
+function statsNiceMax(v){
+  if(v<=0)return 1;
+  var p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;
+  return(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;
+}
+// Stacked columns. series: [{key,label,color}], values[bucketIdx][seriesKey].
+function statsStackChart(id,bounds,series,values,fmtAxis,fmtTip,unitLabel){
+  var totals=values.map(function(v){return series.reduce(function(s,se){return s+(v[se.key]||0);},0);});
+  var max=statsNiceMax(Math.max.apply(null,totals.concat([0]))*1.05);
+  var h='<div class="st-chart" id="'+id+'">';
+  [0,.5,1].forEach(function(f){h+='<div class="st-grid'+(f===0?' base':'')+'" style="bottom:'+(f*100)+'%"><span>'+fmtAxis(max*f)+'</span></div>';});
+  h+='<div class="st-cols">';
+  bounds.buckets.forEach(function(b,bi){
+    var segs='';
+    series.forEach(function(se){
+      var v=values[bi][se.key]||0;if(!(v>0))return;
+      segs+='<div style="flex:'+v+' 1 0;min-height:2px;background:'+se.color+'"></div>';
+    });
+    var hPct=totals[bi]/max*100;
+    h+='<div class="st-col'+(statsPicked===id+'|'+b.key?' picked':'')+'" onclick="statsShowBubble(event,\''+id+'\','+bi+')" aria-label="'+escHtml(b.long)+'"><div class="st-stack" style="height:'+hPct+'%">'+segs+'</div></div>';
+  });
+  h+='</div><div class="st-bubble" id="'+id+'-bubble"></div></div>';
+  h+='<div class="st-xlab">'+bounds.buckets.map(function(b){return'<span>'+escHtml(b.lbl)+'</span>';}).join('')+'</div>';
+  h+='<div class="st-legend">'+series.map(function(se){return'<span><i style="background:'+se.color+'"></i>'+escHtml(se.label)+'</span>';}).join('')+'</div>';
+  statsChartData[id]={bounds:bounds,series:series,values:values,totals:totals,fmtTip:fmtTip,unitLabel:unitLabel};
+  return h;
+}
+var statsChartData={};
+function statsShowBubble(ev,id,bi){
+  ev.stopPropagation();
+  var d=statsChartData[id],b=d.bounds.buckets[bi],key=id+'|'+b.key;
+  var bub=document.getElementById(id+'-bubble'),chart=document.getElementById(id);
+  document.querySelectorAll('.st-col.picked').forEach(function(c){c.classList.remove('picked');});
+  document.querySelectorAll('.st-bubble').forEach(function(x){if(x!==bub)x.style.display='none';});
+  if(statsPicked===key){statsPicked=null;bub.style.display='none';return;}
+  statsPicked=key;
+  var col=ev.currentTarget;col.classList.add('picked');
+  var rows=d.series.filter(function(se){return d.values[bi][se.key]>0;}).slice().reverse().map(function(se){
+    return'<div class="vol-bubble-row"><span><span class="vol-bubble-dot" style="display:inline-block;margin-right:5px;background:'+se.color+'"></span>'+escHtml(se.label)+'</span><b>'+d.fmtTip(d.values[bi][se.key],d.totals[bi])+'</b></div>';
+  }).join('');
+  bub.innerHTML='<div class="vol-bubble-title">'+escHtml(b.long)+'</div>'+(rows||'<div class="vol-bubble-row"><span>Nothing logged</span></div>')+
+    (rows?'<div class="vol-bubble-goal">Total '+d.unitLabel(d.totals[bi])+'</div>':'');
+  bub.style.display='block';
+  var cr=chart.getBoundingClientRect(),br=col.getBoundingClientRect();
+  var left=br.left-cr.left+br.width/2-bub.offsetWidth/2;
+  bub.style.left=Math.max(-30,Math.min(left,cr.width-bub.offsetWidth))+'px';
+  var sr=col.querySelector('.st-stack').getBoundingClientRect();
+  bub.style.top=(Math.min(sr.top,br.bottom-4)-cr.top-bub.offsetHeight-8)+'px';
+}
+document.addEventListener('click',function(){
+  if(!statsPicked)return;
+  statsPicked=null;
+  document.querySelectorAll('.st-bubble').forEach(function(x){x.style.display='none';});
+  document.querySelectorAll('.st-col.picked').forEach(function(c){c.classList.remove('picked');});
+});
+
 function renderStats(){
   var el=document.getElementById('stats-body');if(!el)return;
-  setText('stats-year',String(statsYear));
-  var cycling=isCycling(),y=String(statsYear);
-  var primary=DB.runs.filter(function(r){return r.date.slice(0,4)===y&&(cycling?!!r.bikeType:!r.bikeType);});
-  var crossRuns=DB.runs.filter(function(r){return r.date.slice(0,4)===y&&(cycling?!r.bikeType:!!r.bikeType);});
-  var cross=DB.crosses.filter(function(r){return r.date.slice(0,4)===y;}).concat(crossRuns);
-  var str=DB.strengths.filter(function(r){return r.date.slice(0,4)===y;});
-  var rec=DB.recoveries.filter(function(r){return r.date.slice(0,4)===y;});
-  var sum=function(a,k){return a.reduce(function(s,r){return s+pf(r[k]);},0);};
-  var months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  var rows=months.map(function(m,i){
-    var mm=y+'-'+String(i+1).padStart(2,'0');
-    var f=function(a){return a.filter(function(r){return r.date.slice(0,7)===mm;});};
-    var p=f(primary),c=f(cross),s=f(str),rc=f(rec);
-    return{m:m,km:sum(p,'dist'),h:sum(p,'dur')/60,vert:sum(p,'vert'),n:p.length,ch:sum(c,'dur')/60,sn:s.length,rh:sum(rc,'dur')/60};
-  });
-  var maxKm=Math.max.apply(null,rows.map(function(r){return r.km;}).concat([1]));
-  var label=cycling?'Ride':'Run';
-  var tot={km:sum(primary,'dist'),h:sum(primary,'dur')/60,vert:sum(primary,'vert'),n:primary.length,ch:sum(cross,'dur')/60,rh:sum(rec,'dur')/60,sn:str.length};
-  var card=function(v,l,c){return'<div class="stat-card '+c+'"><div class="stat-label">'+l+'</div><div class="stat-val">'+v+'</div></div>';};
-  var html='<div class="stat-grid">'+card(tot.km.toFixed(0)+' km',label+' distance','pk')+card(tot.h.toFixed(0)+' h',label+' time','pu')+card(Math.round(tot.vert).toLocaleString()+' m',label+' vert','bl')+card(tot.n,label+'s','am')+'</div>';
-  html+='<div class="stat-grid">'+card(tot.ch.toFixed(0)+' h','Cross training','bl')+card(tot.sn,'Strength sessions','am')+card(tot.rh.toFixed(0)+' h','Stretch / recovery','gr')+card((DB.races||[]).filter(function(r){return r.result&&r.date.slice(0,4)===y;}).length,'Races finished','pk')+'</div>';
-  html+='<div class="card"><div class="card-header"><div class="card-title">By month</div></div><div class="stats-table">'+
-    '<div class="stats-row stats-head"><span>Month</span><span>'+label+' km</span><span>'+label+' h</span><span>Vert m</span><span>Cross h</span><span>Rest h</span></div>'+
-    rows.map(function(r){
-      var empty=!r.km&&!r.h&&!r.ch&&!r.rh&&!r.sn;
-      return'<div class="stats-row'+(empty?' stats-empty':'')+'"><span>'+r.m+'</span>'+
-        '<span class="stats-km"><span class="stats-bar" style="width:'+Math.round(r.km/maxKm*100)+'%"></span><b>'+(r.km?r.km.toFixed(0):'–')+'</b></span>'+
-        '<span>'+(r.h?r.h.toFixed(1):'–')+'</span><span>'+(r.vert?Math.round(r.vert).toLocaleString():'–')+'</span><span>'+(r.ch?r.ch.toFixed(1):'–')+'</span><span>'+(r.rh?r.rh.toFixed(1):'–')+'</span></div>';
-    }).join('')+'</div></div>';
-  // Cross-training by type
-  var byType={};
-  cross.forEach(function(r){var k=r.subtype||(r.bikeType?r.bikeType+' ride':'Run');byType[k]=byType[k]||{h:0,n:0,km:0};byType[k].h+=pf(r.dur)/60;byType[k].n++;byType[k].km+=pf(r.dist);});
-  var types=Object.keys(byType).sort(function(a,b){return byType[b].h-byType[a].h;});
+  statsChartData={};
+  var bounds=statsBounds();
+  var all=statsAllItems();
+  var colors=statsTypeColors(all);
+  var inRange=function(d){return d>=bounds.from&&d<=bounds.to;};
+  var tabItems=all.filter(function(it){return statsInTab(it)&&inRange(it.date);});
+  var ex=statsExcluded();
+  var items=tabItems.filter(function(it){return ex.indexOf(it.type)===-1;});
+  var primaryLbl=statsPrimaryLabel();
+  var html='';
+
+  // Tabs + range
+  html+='<div class="st-tabs">'+[['all','All'],['primary',primaryLbl],['cross','Cross training']].map(function(t){
+    return'<button class="st-tab'+(statsTab===t[0]?' on':'')+'" onclick="setStatsTab(\''+t[0]+'\')">'+t[1]+'</button>';}).join('')+'</div>';
+  html+='<div class="st-bar"><div class="st-seg">'+[['year','Year'],['12w','12 weeks'],['4w','4 weeks']].map(function(r){
+    return'<button class="'+(statsRange===r[0]?'on':'')+'" onclick="setStatsRange(\''+r[0]+'\')">'+r[1]+'</button>';}).join('')+'</div>'+
+    (statsRange==='year'?'<div class="st-year"><button onclick="changeStatsYear(-1)" aria-label="Previous year">‹</button><span id="stats-year">'+statsYear+'</span><button onclick="changeStatsYear(1)" aria-label="Next year">›</button></div>':'<div class="st-year" style="font-weight:500;font-size:12px;color:var(--muted)">'+escHtml(MONTHS_SHORT[parseLocalDate(bounds.from).getMonth()]+' '+parseLocalDate(bounds.from).getDate())+' – today</div>')+
+    '</div>';
+
+  // Type filter chips (types present in this tab and range)
+  var typeAgg={};
+  tabItems.forEach(function(it){var a=typeAgg[it.type]=typeAgg[it.type]||{n:0,dur:0};a.n++;a.dur+=it.dur;});
+  var types=Object.keys(colors).filter(function(t){return typeAgg[t];});
   if(types.length){
-    html+='<div class="card" style="margin-top:14px"><div class="card-header"><div class="card-title">Cross training by type</div></div>'+
-      types.map(function(k){var t=byType[k];return'<div class="act-row" style="cursor:default"><div class="act-info">'+escHtml(k)+'</div><div class="act-date">'+t.n+' × · '+t.h.toFixed(1)+' h'+(t.km?' · '+t.km.toFixed(0)+' km':'')+'</div></div>';}).join('')+'</div>';
+    var enc=encodeURIComponent(JSON.stringify(types)).replace(/'/g,'%27');
+    html+='<div class="st-filters">'+types.map(function(t){
+      var off=ex.indexOf(t)>-1;
+      return'<button class="st-chip'+(off?' off':'')+'" aria-pressed="'+(!off)+'" data-type="'+escHtml(t)+'" onclick="toggleStatsType(this.dataset.type)"><i style="background:'+colors[t]+'"></i>'+escHtml(t)+' <b>'+typeAgg[t].n+'</b></button>';
+    }).join('')+
+    (types.some(function(t){return ex.indexOf(t)>-1;})?'<button class="st-chip-link" data-types="'+enc+'" onclick="setStatsTypesAll(true,this.dataset.types)">Show all</button>':'')+
+    '</div>';
+  }
+
+  // Headline numbers
+  var sum=function(a,k){return a.reduce(function(s,r){return s+(r[k]||0);},0);};
+  var tDur=sum(items,'dur'),tDist=sum(items,'dist'),tVert=sum(items,'vert');
+  var card=function(v,l,c,sub){return'<div class="stat-card '+c+'"><div class="stat-label">'+l+'</div><div class="stat-val">'+v+'</div>'+(sub?'<div class="stat-sub">'+sub+'</div>':'')+'</div>';};
+  var weeksInRange=statsRange==='year'?Math.max(1,Math.min(52,(Math.min(Date.now(),parseLocalDate(bounds.to).getTime())-parseLocalDate(bounds.from).getTime())/604800000)):(statsRange==='12w'?12:4);
+  html+='<div class="stat-grid">'+
+    card((tDur/60).toFixed(tDur/60<100?1:0)+' h','Time','pu',((tDur/60)/weeksInRange).toFixed(1)+' h / week')+
+    card((tDist>=100?Math.round(tDist):tDist.toFixed(1))+' km','Distance','pk',(tDist/weeksInRange).toFixed(1)+' km / week')+
+    card(Math.round(tVert).toLocaleString()+' m','Vert','bl',Math.round(tVert/weeksInRange).toLocaleString()+' m / week')+
+    card(items.length,'Activities','am',(items.length/weeksInRange).toFixed(1)+' / week')+'</div>';
+  if(statsTab==='all'){
+    var inR=function(r){return r.date&&inRange(r.date);};
+    var str=(DB.strengths||[]).filter(inR),rec=(DB.recoveries||[]).filter(inR);
+    html+='<div class="stat-grid">'+card(str.length,'Strength sessions','am')+card((sum(rec.map(function(r){return{d:pf(r.dur)};}),'d')/60).toFixed(1)+' h','Stretch / recovery','gr')+
+      card((DB.races||[]).filter(function(r){return r.result&&inR(r);}).length,'Races finished','pk')+card(tabItems.length-items.length,'Hidden by filters','bl')+'</div>';
+  }
+
+  if(!tabItems.length){
+    html+='<div class="card st-card"><div class="empty-state">Nothing logged here for this period.</div></div>';
+    el.innerHTML=html;return;
+  }
+
+  // Volume over time, stacked by type
+  var shownTypes=types.filter(function(t){return ex.indexOf(t)===-1;});
+  var series=[],otherNeeded=false;
+  shownTypes.forEach(function(t){if(colors[t]==='var(--catx)')otherNeeded=true;else series.push({key:t,label:t,color:colors[t]});});
+  if(otherNeeded)series.push({key:'__other',label:'Other',color:'var(--catx)'});
+  var idx={};bounds.buckets.forEach(function(b,i){idx[b.key]=i;});
+  var m=statsMetric;
+  var vals=bounds.buckets.map(function(){return{};});
+  items.forEach(function(it){
+    var bi=idx[bounds.keyOf(it.date)];if(bi===undefined)return;
+    var k=colors[it.type]==='var(--catx)'?'__other':it.type;
+    var v=statsMetricOf(it,m);if(m==='time')v=v/60;
+    vals[bi][k]=(vals[bi][k]||0)+v;
+  });
+  var unitOf={time:'h',dist:'km',vert:'m'}[m];
+  var fmtV=function(v){return m==='time'?(v<10?v.toFixed(1):Math.round(v))+' h':m==='dist'?(v<10?v.toFixed(1):Math.round(v))+' km':Math.round(v).toLocaleString()+' m';};
+  html+='<div class="card st-card"><div class="card-header"><div class="card-title">'+({time:'Time',dist:'Distance',vert:'Vert'}[m])+' by '+bounds.per+'</div>'+
+    '<div class="st-seg">'+[['time','Time'],['dist','Distance'],['vert','Vert']].map(function(x){return'<button class="'+(m===x[0]?'on':'')+'" onclick="setStatsMetric(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div></div>'+
+    statsStackChart('st-vol',bounds,series,vals,function(v){return v?(m==='time'&&v<10?+v.toFixed(1):Math.round(v).toLocaleString())+' '+unitOf:'0';},function(v){return fmtV(v);},fmtV)+
+    '<div class="st-note" style="margin-top:6px">Tap a bar for the breakdown.</div></div>';
+
+  // Breakdown by type
+  var byType={};
+  items.forEach(function(it){var a=byType[it.type]=byType[it.type]||{n:0,dur:0,dist:0,vert:0,hrSum:0,hrDur:0};a.n++;a.dur+=it.dur;a.dist+=it.dist;a.vert+=it.vert;if(it.hr>0&&it.dur>0){a.hrSum+=it.hr*it.dur;a.hrDur+=it.dur;}});
+  var tot=shownTypes.reduce(function(s,t){return s+(byType[t]?statsMetricOf(byType[t],m):0);},0)||1;
+  var maxT=Math.max.apply(null,shownTypes.map(function(t){return byType[t]?statsMetricOf(byType[t],m):0;}).concat([1]));
+  html+='<div class="card st-card"><div class="card-header"><div class="card-title">By activity type</div></div>'+
+    shownTypes.filter(function(t){return byType[t];}).sort(function(a,b){return statsMetricOf(byType[b],m)-statsMetricOf(byType[a],m);}).map(function(t){
+      var a=byType[t],v=statsMetricOf(a,m);
+      var bits=[a.n+' ×',minsToHM(a.dur)];
+      if(a.dist>0)bits.push((a.dist>=100?Math.round(a.dist):a.dist.toFixed(1))+' km');
+      if(a.vert>0)bits.push(Math.round(a.vert).toLocaleString()+' m');
+      if(a.dist>0&&a.dur>0&&!/ride|bike|ski|swim/i.test(t))bits.push(formatPace(a.dur/a.dist)+' /km');
+      if(a.hrDur>0)bits.push(Math.round(a.hrSum/a.hrDur)+' bpm avg');
+      return'<div class="st-type-row"><div><div class="st-type-name"><i style="background:'+colors[t]+'"></i><span>'+escHtml(t)+'</span></div><div class="st-type-sub">'+bits.join(' · ')+'</div></div>'+
+        '<div class="st-hbar"><div style="width:'+(v/maxT*100)+'%;background:'+colors[t]+'"></div></div>'+
+        '<div class="st-type-val">'+statsFmtMetric(v,m)+'<small>'+Math.round(v/tot*100)+'%</small></div></div>';
+    }).join('')+'</div>';
+
+  html+=renderStatsZones(items,shownTypes,colors,bounds,idx);
+
+  // Monthly table (year view, running tab) — the old Stats page view.
+  if(statsTab==='primary'&&statsRange==='year'){
+    var maxKm=1,rowsM=bounds.buckets.map(function(b){
+      var p=items.filter(function(it){return it.date.slice(0,7)===b.key;});
+      var r={m:b.lbl,km:sum(p,'dist'),h:sum(p,'dur')/60,vert:sum(p,'vert'),n:p.length};
+      if(r.km>maxKm)maxKm=r.km;return r;
+    });
+    html+='<div class="card st-card"><div class="card-header"><div class="card-title">By month</div></div><div class="stats-table">'+
+      '<div class="stats-row stats-head" style="grid-template-columns:42px 2fr 1fr 1.2fr 1fr"><span>Month</span><span>km</span><span>h</span><span>Vert m</span><span>#</span></div>'+
+      rowsM.map(function(r){
+        var empty=!r.n;
+        return'<div class="stats-row'+(empty?' stats-empty':'')+'" style="grid-template-columns:42px 2fr 1fr 1.2fr 1fr"><span>'+r.m+'</span>'+
+          '<span class="stats-km"><span class="stats-bar" style="width:'+Math.round(r.km/maxKm*100)+'%"></span><b>'+(r.km?r.km.toFixed(0):'–')+'</b></span>'+
+          '<span>'+(r.h?r.h.toFixed(1):'–')+'</span><span>'+(r.vert?Math.round(r.vert).toLocaleString():'–')+'</span><span>'+(r.n||'–')+'</span></div>';
+      }).join('')+'</div></div>';
   }
   el.innerHTML=html;
+}
+
+function renderStatsZones(items,shownTypes,colors,bounds,idx){
+  var cfg=hrZoneCfg(),n=cfg.tops.length+1;
+  var estimate=DB.statsHrEstimate!==false;
+  var zTot=new Array(n).fill(0),byType={},cnt={stream:0,avg:0,none:0};
+  var zVals=bounds.buckets.map(function(){return{};});
+  items.forEach(function(it){
+    var r=statsItemZones(it,cfg,estimate);
+    if(!r){cnt.none++;return;}
+    cnt[r.src]++;
+    var bt=byType[it.type]=byType[it.type]||new Array(n).fill(0);
+    var bi=idx[bounds.keyOf(it.date)];
+    r.z.forEach(function(s,i){zTot[i]+=s;bt[i]+=s;if(bi!==undefined)zVals[bi]['z'+i]=(zVals[bi]['z'+i]||0)+s/60;});
+  });
+  var total=zTot.reduce(function(a,b){return a+b;},0);
+  var todo=statsHrTodo().length,canLoad=!!(DB.stravaTokens&&DB.stravaTokens.accessToken);
+  var h='<div class="card st-card"><div class="card-header"><div class="card-title">Heart-rate zones</div><span class="card-link" onclick="openHrZonesModal()">Edit zones</span></div>';
+  if(cfg.placeholder)h+='<div class="st-note" style="margin-bottom:8px;color:var(--amber)">These are placeholder zones (max HR 190). Tap <b>Edit zones</b> to set yours.</div>';
+  var loadBtn=canLoad&&todo?'<button class="btn btn-outline btn-sm" style="margin-top:8px" '+(hrFetch.busy?'disabled':'')+' onclick="stravaLoadHrData()">'+(hrFetch.busy?'Loading…':'Load heart-rate data from Strava ('+todo+')')+'</button>':'';
+  var cover='<div class="st-note">'+
+    cnt.stream+' of '+items.length+' activities use the full heart-rate recording'+
+    (cnt.avg?', '+cnt.avg+' are estimated from average HR':'')+(cnt.none?', '+cnt.none+' have no heart rate':'')+'. '+
+    '<label style="white-space:nowrap;cursor:pointer"><input type="checkbox" '+(estimate?'checked':'')+' onchange="DB.statsHrEstimate=this.checked;save();renderStats()" style="accent-color:var(--pink);vertical-align:-2px"> Estimate from average HR</label>'+
+    (hrFetch.msg?'<div style="margin-top:6px;color:var(--text)">'+escHtml(hrFetch.msg)+'</div>':'')+
+    (todo&&!canLoad?'<div style="margin-top:6px">Connect Strava in Settings to pull full heart-rate recordings.</div>':'')+
+    loadBtn+'</div>';
+  if(!total){return h+'<div class="empty-state" style="padding:18px 10px">No heart-rate data for these activities yet.</div>'+cover+'</div>';}
+
+  var easyIdx=[0,1],hardIdx=n>=4?[n-2,n-1]:[n-1];
+  var pct=function(i){return zTot[i]/total*100;};
+  var easy=easyIdx.reduce(function(s,i){return s+pct(i);},0),hard=hardIdx.reduce(function(s,i){return s+pct(i);},0);
+  var hm=function(sec){return minsToHM(sec/60);};
+  h+='<div class="st-kpis"><div class="st-kpi"><div class="l">Time with HR</div><div class="v">'+hm(total)+'</div></div>'+
+    '<div class="st-kpi"><div class="l">Easy (Z1–Z2)</div><div class="v">'+Math.round(easy)+'%</div></div>'+
+    '<div class="st-kpi"><div class="l">Hard (Z'+(hardIdx[0]+1)+(hardIdx.length>1?'–Z'+(hardIdx[1]+1):'')+')</div><div class="v">'+Math.round(hard)+'%</div></div></div>';
+  h+='<div class="st-zbar" role="img" aria-label="Time in each zone">'+zTot.map(function(s,i){return s>0?'<div style="flex:'+s+' 1 0;background:'+hrZoneColor(i,n)+'" title="'+escHtml(hrZoneName(cfg,i))+'"></div>':'';}).join('')+'</div>';
+  h+='<div class="st-zleg">'+zTot.map(function(s,i){
+    return'<i style="background:'+hrZoneColor(i,n)+'"></i><span>'+escHtml(hrZoneName(cfg,i))+' <span class="muted">'+hrZoneRange(cfg,i)+' bpm</span></span><span class="muted">'+hm(s)+'</span><b>'+Math.round(pct(i))+'%</b>';
+  }).join('')+'</div>';
+
+  // Per-type table
+  var rowTypes=shownTypes.filter(function(t){return byType[t]&&byType[t].some(function(s){return s>0;});});
+  if(rowTypes.length){
+    var cols='minmax(0,1.6fr) '+new Array(n).fill('minmax(0,1fr)').join(' ');
+    h+='<div class="card-header" style="margin-top:18px"><div class="card-title">By activity type</div><div class="st-seg"><button class="'+(statsZoneUnit==='pct'?'on':'')+'" onclick="setStatsZoneUnit(\'pct\')">%</button><button class="'+(statsZoneUnit==='time'?'on':'')+'" onclick="setStatsZoneUnit(\'time\')">Time</button></div></div>';
+    h+='<div class="st-ztable"><div class="st-zrow head" style="grid-template-columns:'+cols+'"><span class="l">Type</span>'+zTot.map(function(_,i){return'<span>Z'+(i+1)+'</span>';}).join('')+'</div>';
+    rowTypes.forEach(function(t){
+      var z=byType[t],tt=z.reduce(function(a,b){return a+b;},0)||1;
+      h+='<div class="st-zrow" style="grid-template-columns:'+cols+'"><span class="l"><span class="st-type-name" style="display:inline-flex"><i style="background:'+colors[t]+'"></i><span>'+escHtml(t)+'</span></span><div class="st-type-sub">'+hm(tt)+'</div></span>'+
+        z.map(function(s){
+          if(!(s>=30))return'<span class="zero">–</span>';
+          return'<span>'+(statsZoneUnit==='pct'?Math.round(s/tt*100)+'%':(s>=3600?Math.floor(s/3600)+'h'+String(Math.round(s%3600/60)).padStart(2,'0'):Math.round(s/60)+'m'))+'</span>';
+        }).join('')+
+        '<div class="st-zbar thin" style="grid-column:1/-1">'+z.map(function(s,i){return s>0?'<div style="flex:'+s+' 1 0;background:'+hrZoneColor(i,n)+'"></div>':'';}).join('')+'</div></div>';
+    });
+    h+='</div>';
+  }
+
+  // Minutes in each zone over time
+  var zSeries=zTot.map(function(_,i){return{key:'z'+i,label:'Z'+(i+1)+(cfg.names&&cfg.names[i]?' '+cfg.names[i]:''),color:hrZoneColor(i,n)};});
+  var fmtMin=function(v){return v>=60?minsToHM(v):Math.round(v)+'m';};
+  h+='<div class="card-header" style="margin-top:18px"><div class="card-title">Minutes in each zone by '+bounds.per+'</div></div>'+
+    statsStackChart('st-zone',bounds,zSeries,zVals,function(v){return v?(v>=120?Math.round(v/60)+' h':Math.round(v)+' m'):'0';},function(v,tot){return fmtMin(v)+' · '+Math.round(v/(tot||1)*100)+'%';},fmtMin);
+  h+='<div style="margin-top:12px">'+cover+'</div>';
+  return h+'</div>';
 }
 
 function readNutritionRows(){
