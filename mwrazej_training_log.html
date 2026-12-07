@@ -638,19 +638,33 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
       <span>Ski Season Stats</span>
       <button onclick="openSkiSeasonModal()" title="Configure ski season" style="background:none;border:none;color:var(--muted2);cursor:pointer;font-size:15px;padding:0;line-height:1;margin-left:6px" onmouseover="this.style.color='var(--muted)'" onmouseout="this.style.color='var(--muted2)'">&#9881;</button>
     </div>
-    <div class="stat-grid">
+    <div class="stat-grid" style="margin-bottom:12px">
       <div class="stat-card pk">
         <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"/><path d="M3 20l4-8 2 3 3-5 4 10"/><path d="M17 6l2 2-2 2"/></svg></div>
         <div class="stat-label">Days on Snow</div><div class="stat-val" id="s-ski-days">0</div><div class="stat-sub">This week</div></div>
+      <div class="stat-card gr">
+        <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19l16-14"/><path d="M8 21l13-11"/></svg></div>
+        <div class="stat-label">Distance Skied</div><div class="stat-val" id="s-ski-dist">0.0</div><div class="stat-sub" id="s-ski-dist-sub">km skied</div></div>
       <div class="stat-card bl">
         <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 20 2 20"/></svg></div>
         <div class="stat-label">Weekly Vert</div><div class="stat-val" id="s-ski-vert">0 m</div><div class="stat-sub">Meters skied</div></div>
       <div class="stat-card pu">
         <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
         <div class="stat-label">Hours on Snow</div><div class="stat-val" id="s-ski-hrs">0.0</div><div class="stat-sub">This week</div></div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-card pk">
+        <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"/><path d="M3 20l4-8 2 3 3-5 4 10"/><path d="M17 6l2 2-2 2"/></svg></div>
+        <div class="stat-label">Season Days</div><div class="stat-val" id="s-ski-season-days">0</div><div class="stat-sub">Days on snow</div></div>
+      <div class="stat-card gr">
+        <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19l16-14"/><path d="M8 21l13-11"/></svg></div>
+        <div class="stat-label">Season Distance</div><div class="stat-val" id="s-ski-season-dist">0.0</div><div class="stat-sub" id="s-ski-season-dist-sub">km this season</div></div>
       <div class="stat-card bl">
-        <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg></div>
+        <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 22 20 2 20"/></svg></div>
         <div class="stat-label">Season Vert</div><div class="stat-val" id="s-ski-season-vert">0 m</div><div class="stat-sub">Total this season</div></div>
+      <div class="stat-card pu">
+        <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+        <div class="stat-label">Season Hours</div><div class="stat-val" id="s-ski-season-hrs">0.0</div><div class="stat-sub">Hours on snow</div></div>
     </div>
   </div>
   <div class="two-col">
@@ -1075,7 +1089,22 @@ function isCycling(){return DB.primarySport==='cycling';}
 function rideTypeLbl(t){return t==='easy'?'Easy Ride':t==='long'?'Long Ride':t||'Ride';}
 
 var SKI_SUBTYPES=['Skate Ski','Classic Ski','Backcountry Ski','Alpine Ski'];
-function isSkiSubtype(s){return SKI_SUBTYPES.some(function(k){return k.toLowerCase()===(s||'').toLowerCase();});}
+// Cross-country (Nordic) skiing counts too, whatever name an older entry used:
+// "Skate Ski", "Classic Ski", "Nordic Ski", "XC Ski", "Cross Country Skiing"...
+function isSkiSubtype(s){
+  s=String(s||'').trim().toLowerCase();
+  if(!s)return false;
+  if(SKI_SUBTYPES.some(function(k){return k.toLowerCase()===s;}))return true;
+  if(/roller/.test(s))return false;
+  return /\b(nordic|xc|cross[- ]?country|skate|classic|backcountry|alpine|downhill|resort)\b.*\bski/.test(s)||/^ski(ing)?$/.test(s)||/\bskimo\b/.test(s);
+}
+// Strava has one NordicSki type for both techniques; guess from the title.
+function nordicStyleFromName(name){
+  name=String(name||'');
+  if(/\bclassic|\bkick ?wax|\bstriding\b/i.test(name))return'Classic Ski';
+  if(/\bskat(e|ing)\b/i.test(name))return'Skate Ski';
+  return'';
+}
 function isInSkiSeason(){
   var ss=DB.seasonalSport;
   if(!ss||!ss.enabled)return false;
@@ -1143,16 +1172,34 @@ function updateSportUI(){
   if(logPageBtn)logPageBtn.textContent=cycling?'+ Log Ride':'+ Log Run';
 }
 
+function skiTotals(list){
+  var days={},km=0,vert=0,min=0,skate=0,classic=0;
+  list.forEach(function(r){
+    days[r.date]=1;
+    var d=pf(r.dist);km+=d;vert+=pi(r.vert);min+=pi(r.dur);
+    var st=String(r.subtype||'').toLowerCase();
+    if(/classic/.test(st))classic+=d;else if(/skate/.test(st))skate+=d;
+  });
+  return{days:Object.keys(days).length,km:km,vert:vert,hrs:min/60,skate:skate,classic:classic};
+}
+function skiSplitText(t){
+  var bits=[];
+  if(t.skate>0)bits.push('Skate '+t.skate.toFixed(1));
+  if(t.classic>0)bits.push('Classic '+t.classic.toFixed(1));
+  return bits.length?bits.join(' · ')+' km':'';
+}
 function renderSkiStats(){
   var skiSection=document.getElementById('ski-season-section');
   if(!skiSection)return;
   var inSeason=isInSkiSeason();
   skiSection.style.display=inSeason?'':'none';
   if(!inSeason)return;
-  var skiWeek=DB.crosses.filter(function(r){return inDashWeek(r.date)&&isSkiSubtype(r.subtype);});
-  setText('s-ski-days',skiWeek.length+'');
-  setText('s-ski-vert',skiWeek.reduce(function(s,r){return s+pi(r.vert);},0)+' m');
-  setText('s-ski-hrs',(skiWeek.reduce(function(s,r){return s+pi(r.dur);},0)/60).toFixed(1));
+  var w=skiTotals(DB.crosses.filter(function(r){return inDashWeek(r.date)&&isSkiSubtype(r.subtype);}));
+  setText('s-ski-days',w.days+'');
+  setText('s-ski-dist',w.km.toFixed(1));
+  setText('s-ski-dist-sub',skiSplitText(w)||'km skied');
+  setText('s-ski-vert',w.vert.toLocaleString()+' m');
+  setText('s-ski-hrs',w.hrs.toFixed(1));
   var ss=DB.seasonalSport;
   var sp=ss.startMD.split('-').map(Number),ep=ss.endMD.split('-').map(Number);
   var now=new Date(),curM=now.getMonth()+1;
@@ -1161,18 +1208,22 @@ function renderSkiStats(){
   var endY=sp[0]>ep[0]?startY+1:startY;
   var seasonStart=new Date(startY,sp[0]-1,sp[1],0,0,0,0);
   var seasonEnd=new Date(endY,ep[0]-1,ep[1],23,59,59,999);
-  var seasonVert=DB.crosses.filter(function(r){
+  var t=skiTotals(DB.crosses.filter(function(r){
     if(!isSkiSubtype(r.subtype))return false;
     var d=parseLocalDate(r.date);return d>=seasonStart&&d<=seasonEnd;
-  }).reduce(function(s,r){return s+pi(r.vert);},0);
-  setText('s-ski-season-vert',seasonVert.toLocaleString()+' m');
+  }));
+  setText('s-ski-season-days',t.days+'');
+  setText('s-ski-season-dist',t.km.toFixed(1));
+  setText('s-ski-season-dist-sub',skiSplitText(t)||'km this season');
+  setText('s-ski-season-vert',t.vert.toLocaleString()+' m');
+  setText('s-ski-season-hrs',t.hrs.toFixed(1));
 }
 
 function openSkiSeasonModal(){
   var ss=DB.seasonalSport||{enabled:false,startMD:'11-01',endMD:'04-30'};
   var html=`<div class="modal" style="max-width:420px">
   <div class="modal-title">Ski Season Settings<button class="modal-close" onclick="closeAllModals()">×</button></div>
-  <div style="font-size:12px;color:var(--muted);margin-bottom:16px">When ski season is active, your dashboard shows a dedicated ski stats section. Skiing activities are pulled from Cross Training entries logged as Skate Ski, Classic Ski, Backcountry Ski, or Alpine Ski.</div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:16px">When ski season is active, your dashboard shows a dedicated ski stats section. Skiing activities are pulled from Cross Training entries logged as Skate Ski, Classic Ski, Backcountry Ski, or Alpine Ski. Strava Nordic ski activities count too, and you'll be asked whether each one was skate or classic.</div>
   <div class="form-group" style="margin-bottom:14px">
     <label class="form-label">Ski Season Tracking</label>
     <div style="display:flex;gap:8px;margin-top:4px">
@@ -4560,11 +4611,12 @@ function stravaAddAsActivity(act){
   var crossSub='Cross Train';
   if(cat==='hike')crossSub='Hike';
   else if(cat==='run')crossSub='Run';
-  else if(sType==='NordicSki')crossSub='Skate Ski';
+  else if(sType==='NordicSki')crossSub=nordicStyleFromName(act.name)||'Skate Ski';
   else if(sType==='BackcountrySki')crossSub='Backcountry Ski';
   else if(sType==='AlpineSki')crossSub='Alpine Ski';
   else if(sType&&sType!=='Workout')crossSub=sType.replace(/([a-z])([A-Z])/g,'$1 $2');
   DB.crosses.push(Object.assign({},base,{actType:'cross',subtype:crossSub,rpe:0,nutritionEntries:[]}));
+  if(sType==='NordicSki'&&!nordicStyleFromName(act.name))stravaSubtypeQueue.push({id:base.id,cat:'nordic'});
 }
 
 function markStravaProcessed(stravaActId){
@@ -5087,6 +5139,7 @@ function stravaPlanFits(act,p){
 var stravaSubtypeQueue=[];
 function showStravaSubtypePrompt(){
   var item=stravaSubtypeQueue[0];
+  if(item.cat==='nordic'){showStravaNordicPrompt(item);return;}
   var arr=item.cat==='strength'?DB.strengths:DB.recoveries;
   var r=arr.find(function(x){return x.id===item.id;});
   if(!r){stravaSubtypeQueue.shift();processNextStravaItem();return;}
@@ -5102,6 +5155,32 @@ function showStravaSubtypePrompt(){
     '<div class="modal-footer"><button class="btn btn-outline" onclick="stravaSubtypeDone(false)">Skip</button><button class="btn btn-pink" onclick="stravaSubtypeDone(true)">Save</button></div>'+
   '</div>';
   document.getElementById('modal-container').appendChild(wrap);
+}
+// Strava can't tell skate from classic, so ask once per Nordic ski import.
+function showStravaNordicPrompt(item){
+  var r=DB.crosses.find(function(x){return x.id===item.id;});
+  if(!r){stravaSubtypeQueue.shift();processNextStravaItem();return;}
+  var wrap=document.createElement('div');
+  wrap.className='modal-overlay';
+  wrap.innerHTML='<div class="modal" style="max-width:400px">'+
+    '<div class="modal-title">⛷️ Skate or classic?<button class="modal-close" onclick="stravaNordicDone(\'\')">✕</button></div>'+
+    '<div style="font-size:15px;font-weight:600;color:var(--text)">'+escHtml(r.notes||'Strava activity')+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin:4px 0 16px">'+fmtDateShort(r.date)+(pf(r.dist)?' · '+pf(r.dist).toFixed(1)+' km':'')+(pi(r.dur)?' · '+minsToHM(pi(r.dur)):'')+'</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
+      '<button class="btn btn-pink" style="justify-content:center" onclick="stravaNordicDone(\'Skate Ski\')">Skate</button>'+
+      '<button class="btn btn-pink" style="justify-content:center" onclick="stravaNordicDone(\'Classic Ski\')">Classic</button>'+
+    '</div>'+
+  '</div>';
+  document.getElementById('modal-container').appendChild(wrap);
+}
+function stravaNordicDone(style){
+  var item=stravaSubtypeQueue.shift();
+  if(style&&item){
+    var r=DB.crosses.find(function(x){return x.id===item.id;});
+    if(r){r.subtype=style;save();renderAll();}
+  }
+  closeAllModals();
+  processNextStravaItem();
 }
 function stravaSubtypeDone(save_){
   var item=stravaSubtypeQueue.shift();
