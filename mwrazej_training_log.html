@@ -434,7 +434,8 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
 .tgt-edit-row{display:grid;grid-template-columns:12px 1fr 74px;gap:10px;align-items:center;margin-bottom:8px;font-size:12px}
 .tgt-edit-row i{width:12px;height:12px;border-radius:3px}
 .tgt-edit-row .rng{color:var(--muted);font-size:11px}
-.tgt-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.tgt-presets{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px}
+@media(max-width:600px){.tgt-presets{grid-template-columns:1fr}}
 .tgt-preset{font:inherit;text-align:left;padding:9px 11px;border-radius:8px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);cursor:pointer;font-size:12px}
 .tgt-preset.on{border-color:var(--pink);box-shadow:inset 0 0 0 1px var(--pink)}
 .tgt-preset small{display:block;color:var(--muted);font-size:10px;margin-top:3px;line-height:1.4}
@@ -5644,15 +5645,26 @@ function hrZonesFromMax(maxHr,n){
   var pcts={3:[.7,.85],4:[.65,.75,.85],5:[.6,.7,.8,.9],6:[.55,.65,.75,.85,.92],7:[.55,.62,.7,.78,.85,.92]}[n];
   return pcts.map(function(p){return Math.round(maxHr*p);});
 }
+// Five zones from lactate-threshold heart rate (LTHR), using the SWAP / David
+// Roche percentages: Z1 under 80%, Z2 80–88%, Z3 89–94%, Z4 95–100%, Z5 above.
+// Each number is the first bpm of the next zone.
 function hrZonesFromLthr(lthr){
-  // Friel-style running zones off lactate-threshold HR.
-  return[.85,.9,.95,1].map(function(p){return Math.round(lthr*p);});
+  // Rounded to match the worked examples in the article (LTHR 172 gives 137 / 151 / 162 / 173).
+  return[Math.floor(lthr*.8),Math.round(lthr*.88),Math.round(lthr*.94),lthr+1];
 }
+var HR_LTHR_NAMES=['Recovery','Easy / steady','Tempo','Threshold','VO2 / intervals'];
+// The first version used 85/90/95/100% of LTHR; zones saved that way move to the new split.
+function hrZonesFromLthrOld(lthr){return[.85,.9,.95,1].map(function(p){return Math.round(lthr*p);});}
 function hrZoneCfg(){
   var z=DB.hrZones;
+  if(z&&z.lthr&&Array.isArray(z.tops)&&z.tops.join()===hrZonesFromLthrOld(+z.lthr).join()){
+    z.tops=hrZonesFromLthr(+z.lthr);
+    if(!z.names||z.names.join()==='Recovery,Endurance,Tempo,Threshold,Max')z.names=HR_LTHR_NAMES.slice();
+    save();
+  }
   if(z&&Array.isArray(z.tops)&&z.tops.length>=2)return z;
   var tops=hrZonesFromMax(190,5);
-  return{tops:tops,names:['Recovery','Endurance','Tempo','Threshold','Max'],maxHr:190,placeholder:true};
+  return{tops:tops,names:HR_LTHR_NAMES.slice(),maxHr:190,placeholder:true};
 }
 function hrZoneColor(i,n){return'var(--z'+(Math.round(i*6/Math.max(1,n-1))+1)+')';}
 function hrZoneName(cfg,i){return'Z'+(i+1)+((cfg.names&&cfg.names[i])?' '+cfg.names[i]:'');}
@@ -5783,17 +5795,25 @@ function renderHrZoneEditor(){
       '</div>';
   }
   el.innerHTML=
-    '<div class="st-note" style="margin-bottom:12px">Each zone runs from its lower number up to (not including) the next zone\'s. Type your own numbers, or fill them from your max or threshold heart rate.</div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">'+
-      '<div><label class="form-label">Max HR</label><div style="display:flex;gap:6px"><input class="form-input" id="hrz-max" type="number" inputmode="numeric" placeholder="e.g. 188" value="'+(d.maxHr||'')+'"><button class="btn btn-outline btn-sm" onclick="hrZoneFill(\'max\')">Fill</button></div></div>'+
-      '<div><label class="form-label">Threshold HR</label><div style="display:flex;gap:6px"><input class="form-input" id="hrz-lthr" type="number" inputmode="numeric" placeholder="e.g. 168" value="'+(d.lthr||'')+'"><button class="btn btn-outline btn-sm" onclick="hrZoneFill(\'lthr\')">Fill</button></div></div>'+
-    '</div>'+
+    '<label class="form-label">Threshold heart rate (LTHR)</label>'+
+    '<div style="display:flex;gap:6px;margin-bottom:6px"><input class="form-input" id="hrz-lthr" type="number" inputmode="numeric" placeholder="e.g. 170" value="'+(d.lthr||'')+'"><button class="btn btn-pink btn-sm" onclick="hrZoneFill(\'lthr\')">Set zones</button></div>'+
+    '<div class="st-note" style="margin-bottom:8px">Sets five zones: Z1 under 80% of LTHR, Z2 80–88%, Z3 89–94%, Z4 95–100%, Z5 above LTHR.</div>'+
+    '<details class="st-note" style="margin-bottom:12px"><summary style="cursor:pointer;color:var(--pink)">How to find your threshold HR</summary>'+
+      '<div style="margin-top:6px">After a warm-up, run 30 minutes on your own as hard as you can hold it, like a race, ideally uphill. Your average heart rate for the <b>last 20 minutes</b> is your LTHR. '+
+      'A hard workout with intervals of 3+ minutes also works: look for where your heart rate levels off before climbing. '+
+      'Use a chest strap or arm band if you can, and skip hot days and races over 90 minutes, which can read high. '+
+      'Retest every couple of months, since LTHR moves with training. Most athletes land between 165 and 175.</div></details>'+
+    '<details class="st-note" style="margin-bottom:14px"'+(d.maxHr&&!d.lthr?' open':'')+'><summary style="cursor:pointer">Rough estimate from max HR instead</summary>'+
+      '<div style="margin-top:6px">Less accurate than threshold HR, but fine until you test.</div>'+
+      '<div style="display:flex;gap:6px;margin-top:6px"><input class="form-input" id="hrz-max" type="number" inputmode="numeric" placeholder="Max HR, e.g. 188" value="'+(d.maxHr||'')+'"><button class="btn btn-outline btn-sm" onclick="hrZoneFill(\'max\')">Fill</button></div></details>'+
+    '<div class="st-note" style="margin-bottom:8px">Each zone runs from its lower number up to (not including) the next zone\'s. You can also type your own numbers.</div>'+
     '<div class="zone-edit-row" style="font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:4px"><span></span><span>Name</span><span style="text-align:right">From</span><span></span><span>Up to</span></div>'+
     rows+
     '<div style="display:flex;gap:8px;margin:4px 0 16px">'+
       (n<7?'<button class="btn btn-outline btn-sm" onclick="hrZoneCount(1)">+ Add zone</button>':'')+
       (n>3?'<button class="btn btn-outline btn-sm" onclick="hrZoneCount(-1)">− Remove zone</button>':'')+
     '</div>'+
+    '<div class="st-note" style="margin-bottom:10px">Treat zones as ranges, not hard limits. Heat, tiredness, stress and caffeine can shift your heart rate by several beats, so a few bpm either way doesn\'t matter.</div>'+
     '<div id="hrz-err" style="color:var(--red);font-size:11px;margin-bottom:8px"></div>'+
     '<div style="display:flex;gap:8px"><button class="btn btn-pink" style="flex:1;justify-content:center" onclick="saveHrZones()">Save zones</button><button class="btn btn-outline" onclick="closeAllModals()">Cancel</button></div>';
 }
@@ -5812,7 +5832,8 @@ function hrZoneFill(kind){
   }else{
     if(!(d.lthr>=100&&d.lthr<=220)){if(err)err.textContent='Enter a threshold HR between 100 and 220 first.';return;}
     d.tops=hrZonesFromLthr(d.lthr);
-    if(d.names.length<5)d.names=['Recovery','Endurance','Tempo','Threshold','Max'];
+    var oldDefault=d.names.join()==='Recovery,Endurance,Tempo,Threshold,Max';
+    if(d.names.length<5||oldDefault||!d.names.some(function(x){return x;}))d.names=HR_LTHR_NAMES.slice();
     d.names=d.names.slice(0,5);
   }
   renderHrZoneEditor();
@@ -6038,22 +6059,36 @@ function renderStats(){
 }
 
 // Which zones count as easy and hard in the summary numbers.
-function statsEasyHard(n){return{easy:[0,1],hard:n>=4?[n-2,n-1]:[n-1]};}
+// Easy / moderate / hard, the three-zone model training research uses:
+// easy = under LT1 (Z1–Z2), moderate = LT1 to LT2 (Z3–Z4), hard = above LT2 (Z5).
+function statsEasyHard(n){
+  var hard=n>=6?[n-2,n-1]:n===3?[2]:[n-1],easy=n===3?[0]:[0,1],mod=[];
+  for(var i=0;i<n;i++)if(easy.indexOf(i)<0&&hard.indexOf(i)<0)mod.push(i);
+  return{easy:easy,mod:mod,hard:hard};
+}
+function zoneSpanLabel(idx){return idx.length?'Z'+(idx[0]+1)+(idx.length>1?'–Z'+(idx[idx.length-1]+1):''):'';}
 
 // ─── Weekly zone targets ────────────────────────────────────────────────────
 // Percent of heart-rate time per zone, one number per zone (summing to 100),
 // saved in DB.hrZoneTargets={pcts,preset}. If the zone count changes, the
 // saved targets no longer fit and the polarized default is used until reset.
+// Splits from SWAP (David Roche), in easy (Z1–Z2) / moderate (Z3–Z4) / hard (Z5):
+// Pyramidal ~80/15/5, Polarized ~80/7/13, Threshold ~70/25/5.
 var ZONE_TARGET_PRESETS={
-  polarized:{name:'Polarized (80/20)',desc:'About 80% easy (Z1–Z2), very little in the middle, the rest hard. The most common split for ultra and endurance training.',
-    by:{3:[80,5,15],4:[20,60,5,15],5:[20,60,5,10,5],6:[15,65,5,7,5,3],7:[15,65,5,5,5,3,2]}},
-  pyramidal:{name:'Pyramidal',desc:'Still mostly easy (about 75%), with more tempo (Z3) and less at the very top. Common in a build or race-specific block.',
-    by:{3:[75,18,7],4:[20,55,17,8],5:[20,55,15,7,3],6:[15,60,13,7,3,2],7:[15,60,10,7,4,2,2]}}
+  pyramidal:{name:'Pyramidal',short:'80 / 15 / 5',desc:'About 80% easy, 15% tempo and threshold, 5% hard. What most advanced and elite endurance athletes do.',
+    by:{3:[80,15,5],4:[20,60,15,5],5:[20,60,10,5,5],6:[20,60,10,5,3,2],7:[20,60,8,4,4,2,2]}},
+  polarized:{name:'Polarized',short:'80 / 7 / 13',desc:'About 80% easy, little in the middle, 13% hard. SWAP uses this while athletes start out and build up.',
+    by:{3:[80,7,13],4:[20,60,7,13],5:[20,60,4,3,13],6:[20,60,4,3,8,5],7:[20,60,4,3,6,4,3]}},
+  threshold:{name:'Threshold',short:'70 / 25 / 5',desc:'Less easy time, about 25% tempo and threshold, little hard work. The “Norwegian” style.',
+    by:{3:[70,25,5],4:[20,50,25,5],5:[20,50,15,10,5],6:[20,50,15,10,3,2],7:[20,50,12,10,4,2,2]}}
 };
+var ZONE_TARGET_DEFAULT='pyramidal';
 function statsZoneTargets(n){
   var t=DB.hrZoneTargets;
-  if(t&&Array.isArray(t.pcts)&&t.pcts.length===n)return{pcts:t.pcts.map(Number),preset:t.preset||'custom'};
-  return{pcts:ZONE_TARGET_PRESETS.polarized.by[n].slice(),preset:'polarized',isDefault:true};
+  // A named preset follows the preset table, so updated presets reach saved choices.
+  if(t&&t.preset&&ZONE_TARGET_PRESETS[t.preset])return{pcts:ZONE_TARGET_PRESETS[t.preset].by[n].slice(),preset:t.preset};
+  if(t&&Array.isArray(t.pcts)&&t.pcts.length===n)return{pcts:t.pcts.map(Number),preset:'custom'};
+  return{pcts:ZONE_TARGET_PRESETS[ZONE_TARGET_DEFAULT].by[n].slice(),preset:ZONE_TARGET_DEFAULT,isDefault:true};
 }
 var ZONE_TARGET_SLACK=5;   // percentage points either side that still count as on target
 function zoneTargetStatus(act,tgt){
@@ -6068,7 +6103,7 @@ function renderZoneTargets(cfg,zTot,zWeeks){
   var eh=statsEasyHard(n),easyT=eh.easy.reduce(function(s,i){return s+tg.pcts[i];},0);
   var h='<div class="card-header" style="margin-top:18px"><div class="card-title">Weekly zone targets</div><span class="card-link" onclick="openZoneTargetsModal()">Set targets</span></div>';
   h+='<div class="st-note" style="margin-bottom:6px">'+
-    (tg.isDefault?'Using the default <b>polarized 80/20</b> split. Tap <b>Set targets</b> to change it.':(ZONE_TARGET_PRESETS[tg.preset]?ZONE_TARGET_PRESETS[tg.preset].name:'Your own')+' targets.')+
+    (tg.isDefault?'Using the default <b>Pyramidal</b> split. Tap <b>Set targets</b> to change it.':'<b>'+(ZONE_TARGET_PRESETS[tg.preset]?ZONE_TARGET_PRESETS[tg.preset].name:'Your own')+'</b> targets.')+
     ' The bar is your share of time in each zone'+(statsRange==='week'?' this week':' across this period')+'; the line marks the target. Within '+ZONE_TARGET_SLACK+' points counts as on target.</div>';
   h+=act.map(function(a,i){
     var st=zoneTargetStatus(a,tg.pcts[i]);
@@ -6076,6 +6111,12 @@ function renderZoneTargets(cfg,zTot,zWeeks){
       '<div class="st-ttrack"><div style="width:'+(a/scale*100)+'%;background:'+hrZoneColor(i,n)+'"></div><b style="left:'+(tg.pcts[i]/scale*100)+'%" title="Target '+tg.pcts[i]+'%"></b></div>'+
       '<div class="st-tval">'+Math.round(a)+'%<small> / '+tg.pcts[i]+'%</small></div><div class="st-tstat '+st.cls+'">'+st.txt+'</div></div>';
   }).join('');
+  // Easy / moderate / hard, the way the research (and SWAP) talks about it.
+  var band=function(idx,arr){return idx.reduce(function(s,i){return s+arr[i];},0);};
+  h+='<div class="st-kpis" style="margin-top:12px">'+[['Easy',eh.easy],['Moderate',eh.mod],['Hard',eh.hard]].filter(function(b){return b[1].length;}).map(function(b){
+    var a=band(b[1],act),t=band(b[1],tg.pcts),st=zoneTargetStatus(a,t);
+    return'<div class="st-kpi"><div class="l">'+b[0]+' ('+zoneSpanLabel(b[1])+')</div><div class="v">'+Math.round(a)+'%<small style="font-size:11px;font-weight:400;color:var(--muted)"> / '+t+'%</small></div><div class="st-tstat '+st.cls+'" style="text-align:left;margin-top:2px">'+st.txt+'</div></div>';
+  }).join('')+'</div>';
   // Over several weeks: how many hit the easy-share target.
   var wkKeys=Object.keys(zWeeks||{}).filter(function(k){return zWeeks[k].some(function(s){return s>0;});});
   if(statsRange!=='week'&&wkKeys.length>1){
@@ -6104,15 +6145,16 @@ function renderZoneTargetEditor(){
   var cfg=hrZoneCfg(),n=cfg.tops.length+1,d=zoneTgtDraft;
   var tot=d.pcts.reduce(function(a,b){return a+(+b||0);},0);
   el.innerHTML=
-    '<div class="st-note" style="margin-bottom:12px">What share of your heart-rate time you aim to spend in each zone over a week. Start from a preset, then adjust any zone.</div>'+
+    '<div class="st-note" style="margin-bottom:12px">What share of your heart-rate time you aim to spend in each zone over a week. The splits are easy (Z1–Z2) / moderate (Z3–Z4) / hard (Z5), from SWAP\'s guide to heart-rate zones. Pick one, then adjust any zone if you like.</div>'+
     '<div class="tgt-presets">'+Object.keys(ZONE_TARGET_PRESETS).map(function(k){
       var pr=ZONE_TARGET_PRESETS[k];
-      return'<button class="tgt-preset'+(d.preset===k?' on':'')+'" onclick="zoneTgtPreset(\''+k+'\')">'+escHtml(pr.name)+'<small>'+escHtml(pr.desc)+'</small></button>';
+      return'<button class="tgt-preset'+(d.preset===k?' on':'')+'" onclick="zoneTgtPreset(\''+k+'\')"><b>'+escHtml(pr.name)+'</b> <span style="color:var(--muted);font-size:11px">'+pr.short+'</span><small>'+escHtml(pr.desc)+'</small></button>';
     }).join('')+'</div>'+
     d.pcts.map(function(v,i){
       return'<div class="tgt-edit-row"><i style="background:'+hrZoneColor(i,n)+'"></i><div>'+escHtml(hrZoneName(cfg,i))+' <span class="rng">'+hrZoneRange(cfg,i)+' bpm</span></div>'+
         '<div style="display:flex;align-items:center;gap:4px"><input class="form-input" type="number" inputmode="numeric" min="0" max="100" value="'+v+'" oninput="zoneTgtSet('+i+',this.value)" style="text-align:right"><span style="color:var(--muted)">%</span></div></div>';
     }).join('')+
+    '<div class="st-note" style="margin:4px 0 8px">Long runs and uphills belong in Z1–Z2, strides and most weekly workouts in Z3–Z4, and hard intervals and races in Z5.</div>'+
     '<div id="tgt-total" style="font-size:12px;margin:2px 0 14px;text-align:right;color:'+(tot===100?'var(--green)':'var(--amber)')+'">Total '+tot+'%'+(tot===100?'':' (needs to be 100%)')+'</div>'+
     '<div style="display:flex;gap:8px"><button class="btn btn-pink" style="flex:1;justify-content:center" onclick="saveZoneTargets()">Save targets</button><button class="btn btn-outline" onclick="closeAllModals()">Cancel</button></div>';
 }
@@ -6200,9 +6242,10 @@ function renderStatsCompare(cmp,all,colors,ex){
     ['Vert',A.vert,B.vert,function(v){return Math.round(v).toLocaleString()+' m';}],
     ['Activities',A.n,B.n,function(v){return String(Math.round(v));}],
     ['Avg HR',A.hrDur?A.hrSum/A.hrDur:null,B.hrDur?B.hrSum/B.hrDur:null,function(v){return Math.round(v)+' bpm';},true],
-    ['Easy (Z1–Z2)',share(A,eh.easy),share(B,eh.easy),function(v){return Math.round(v)+'%';},true],
-    ['Hard (Z'+(eh.hard[0]+1)+(eh.hard.length>1?'–Z'+(eh.hard[1]+1):'')+')',share(A,eh.hard),share(B,eh.hard),function(v){return Math.round(v)+'%';},true]
-  ];
+    ['Easy ('+zoneSpanLabel(eh.easy)+')',share(A,eh.easy),share(B,eh.easy),function(v){return Math.round(v)+'%';},true],
+    ['Moderate ('+zoneSpanLabel(eh.mod)+')',share(A,eh.mod),share(B,eh.mod),function(v){return Math.round(v)+'%';},true],
+    ['Hard ('+zoneSpanLabel(eh.hard)+')',share(A,eh.hard),share(B,eh.hard),function(v){return Math.round(v)+'%';},true]
+  ].filter(function(r){return r[0]!=='Moderate ()';});
   var change=function(a,b,fmt,points){
     if(a===null||b===null)return'<span class="same">–</span>';
     var d=a-b;
@@ -6264,7 +6307,7 @@ function renderStatsCompare(cmp,all,colors,ex){
         return'<div class="st-cmp-row" style="grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,.8fr))"><span class="l"><span class="st-type-name"><i style="background:'+hrZoneColor(i,n)+'"></i><span>'+escHtml(hrZoneName(cfg,i))+'</span></span></span>'+
           '<span><b style="color:'+(st?(st.cls==='ok'?'var(--green)':'var(--amber)'):'inherit')+'">'+(pa===null?'–':Math.round(pa)+'%')+'</b></span><span>'+(pb===null?'–':Math.round(pb)+'%')+'</span><span class="same">'+tg.pcts[i]+'%</span></div>';
       }).join('')+'</div>'+
-      '<div class="st-note" style="margin-top:8px">'+(tg.isDefault?'Targets are the default polarized 80/20 split. ':'')+'Green means within '+ZONE_TARGET_SLACK+' points of the target.</div></div>';
+      '<div class="st-note" style="margin-top:8px">'+(tg.isDefault?'Targets are the default Pyramidal split. ':'')+'Green means within '+ZONE_TARGET_SLACK+' points of the target.</div></div>';
   }
   return h;
 }
@@ -6301,11 +6344,12 @@ function renderStatsZones(items,shownTypes,colors,bounds,idx){
 
   var eh=statsEasyHard(n),easyIdx=eh.easy,hardIdx=eh.hard;
   var pct=function(i){return zTot[i]/total*100;};
-  var easy=easyIdx.reduce(function(s,i){return s+pct(i);},0),hard=hardIdx.reduce(function(s,i){return s+pct(i);},0);
+  var easy=easyIdx.reduce(function(s,i){return s+pct(i);},0),hard=hardIdx.reduce(function(s,i){return s+pct(i);},0),mod=100-easy-hard;
   var hm=function(sec){return minsToHM(sec/60);};
-  h+='<div class="st-kpis"><div class="st-kpi"><div class="l">Time with HR</div><div class="v">'+hm(total)+'</div></div>'+
-    '<div class="st-kpi"><div class="l">Easy (Z1–Z2)</div><div class="v">'+Math.round(easy)+'%</div></div>'+
-    '<div class="st-kpi"><div class="l">Hard (Z'+(hardIdx[0]+1)+(hardIdx.length>1?'–Z'+(hardIdx[1]+1):'')+')</div><div class="v">'+Math.round(hard)+'%</div></div></div>';
+  h+='<div class="st-note">'+hm(total)+' with heart rate</div>'+
+    '<div class="st-kpis"><div class="st-kpi"><div class="l">Easy ('+zoneSpanLabel(easyIdx)+')</div><div class="v">'+Math.round(easy)+'%</div></div>'+
+    (eh.mod.length?'<div class="st-kpi"><div class="l">Moderate ('+zoneSpanLabel(eh.mod)+')</div><div class="v">'+Math.round(mod)+'%</div></div>':'')+
+    '<div class="st-kpi"><div class="l">Hard ('+zoneSpanLabel(hardIdx)+')</div><div class="v">'+Math.round(hard)+'%</div></div></div>';
   h+='<div class="st-zbar" role="img" aria-label="Time in each zone">'+zTot.map(function(s,i){return s>0?'<div style="flex:'+s+' 1 0;background:'+hrZoneColor(i,n)+'" title="'+escHtml(hrZoneName(cfg,i))+'"></div>':'';}).join('')+'</div>';
   h+='<div class="st-zleg">'+zTot.map(function(s,i){
     return'<i style="background:'+hrZoneColor(i,n)+'"></i><span>'+escHtml(hrZoneName(cfg,i))+' <span class="muted">'+hrZoneRange(cfg,i)+' bpm</span></span><span class="muted">'+hm(s)+'</span><b>'+Math.round(pct(i))+'%</b>';
