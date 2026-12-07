@@ -399,7 +399,46 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
 .zone-edit-row{display:grid;grid-template-columns:14px 1fr 64px 18px 70px;gap:8px;align-items:center;margin-bottom:8px}
 .zone-edit-row i{width:12px;height:12px;border-radius:3px}
 .zone-edit-row .from{font-size:12px;color:var(--muted);text-align:right}
-@media(max-width:600px){.st-chart{height:130px}.st-kpi .v{font-size:14px}.st-zrow{font-size:11px}}
+.st-wknav{display:inline-flex;align-items:center;gap:4px}
+.st-wknav select{width:auto;max-width:250px;padding:5px 26px 5px 9px;font-size:12px;font-weight:600}
+.st-wknav button{font:inherit;background:transparent;border:1px solid var(--border2);color:var(--muted);border-radius:6px;padding:4px 9px;cursor:pointer}
+.st-wknav button:disabled{opacity:.35;cursor:default}
+.st-pair{flex-direction:row!important;align-items:flex-end;gap:2px!important;max-width:30px!important;width:82%!important}
+.st-pair div{flex:1;border-radius:3px 3px 0 0!important;min-height:0}
+.st-cmp-pick{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;font-size:12px}
+.st-cmp-pick .lbl{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px;white-space:nowrap}
+.st-cmp-pick .lbl i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.st-cmp-presets{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+.st-cmp-tbl{font-size:12px;margin-top:4px}
+.st-cmp-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr);gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.st-cmp-row:last-child{border-bottom:0}
+.st-cmp-row>span{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-cmp-row>span.l{text-align:left}
+.st-cmp-row.head{font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.st-cmp-row small{display:block;font-size:10px;opacity:.8}
+.st-cmp-row .up{color:var(--green)}.st-cmp-row .down{color:var(--amber)}.st-cmp-row .same{color:var(--muted)}
+.st-zcmp{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:11px;color:var(--muted);margin-top:8px}
+.st-zcmp .st-zbar{margin:0;height:16px}
+.st-trow{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) auto 64px;gap:10px;align-items:center;padding:7px 0;font-size:12px;border-bottom:1px solid var(--border)}
+.st-trow:last-child{border-bottom:0}
+.st-trow .nm{display:flex;align-items:center;gap:7px;min-width:0}
+.st-trow .nm i{width:10px;height:10px;border-radius:3px;flex:none}
+.st-trow .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-ttrack{position:relative;height:10px;background:var(--surface2);border-radius:5px}
+.st-ttrack>div{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.st-ttrack>b{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:var(--text);border-radius:1px}
+.st-tval{text-align:right;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.st-tval small{font-weight:400;color:var(--muted)}
+.st-tstat{font-size:10px;text-align:right;white-space:nowrap}
+.st-tstat.ok{color:var(--green)}.st-tstat.off{color:var(--amber)}
+.tgt-edit-row{display:grid;grid-template-columns:12px 1fr 74px;gap:10px;align-items:center;margin-bottom:8px;font-size:12px}
+.tgt-edit-row i{width:12px;height:12px;border-radius:3px}
+.tgt-edit-row .rng{color:var(--muted);font-size:11px}
+.tgt-presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.tgt-preset{font:inherit;text-align:left;padding:9px 11px;border-radius:8px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);cursor:pointer;font-size:12px}
+.tgt-preset.on{border-color:var(--pink);box-shadow:inset 0 0 0 1px var(--pink)}
+.tgt-preset small{display:block;color:var(--muted);font-size:10px;margin-top:3px;line-height:1.4}
+@media(max-width:600px){.st-chart{height:130px}.st-kpi .v{font-size:14px}.st-zrow{font-size:11px}.st-trow{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) auto 50px;gap:7px}.st-wknav select{max-width:250px}}
 /* Day view, events, week dots */
 .day-list{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .day-item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--surface2);border-radius:8px;cursor:pointer}
@@ -5339,7 +5378,9 @@ function stravaMaybeRaceAnswer(yes){
 // can fall back to their average HR.
 var statsYear=new Date().getFullYear();
 var statsTab='all';       // all | primary | cross
-var statsRange='year';    // year | 12w | 4w
+var statsRange='year';    // week | 4w | 12w | year | compare
+var statsWeek=mondayOf(todayISO());   // Monday of the week shown in Week view
+var statsCmp={kind:'week',a:null,b:null,sameDays:true};
 var statsMetric='time';   // time | dist | vert
 var statsZoneUnit='pct';  // pct | time
 var statsPicked=null;     // bucket key with an open bubble
@@ -5350,6 +5391,95 @@ function setStatsTab(t){statsTab=t;statsPicked=null;renderStats();}
 function setStatsRange(r){statsRange=r;statsPicked=null;renderStats();}
 function setStatsMetric(m){statsMetric=m;statsPicked=null;renderStats();}
 function setStatsZoneUnit(u){statsZoneUnit=u;renderStats();}
+function setStatsWeek(iso){statsWeek=mondayOf(iso);statsRange='week';statsPicked=null;renderStats();}
+function shiftStatsWeek(d){var w=addDaysISO(statsWeek,d*7);if(w>mondayOf(todayISO()))return;setStatsWeek(w);}
+
+// ─── Weeks, months and years as named periods ───────────────────────────────
+// Keys: week = its Monday (YYYY-MM-DD), month = YYYY-MM, year = YYYY.
+var WEEKDAYS_SHORT=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function statsFmtDay(iso){var d=parseLocalDate(iso);return MONTHS_SHORT[d.getMonth()]+' '+d.getDate();}
+function statsWeekLabel(mon,withYear){
+  var sun=addDaysISO(mon,6),a=parseLocalDate(mon),b=parseLocalDate(sun);
+  var s=MONTHS_SHORT[a.getMonth()]+' '+a.getDate()+'–'+(a.getMonth()===b.getMonth()?'':MONTHS_SHORT[b.getMonth()]+' ')+b.getDate();
+  return withYear?s+', '+a.getFullYear():s;
+}
+function statsPeriodName(kind,key){
+  if(kind==='week'){
+    var cur=mondayOf(todayISO());
+    if(key===cur)return'This week · '+statsWeekLabel(key);
+    if(key===addDaysISO(cur,-7))return'Last week · '+statsWeekLabel(key);
+    return statsWeekLabel(key,true);
+  }
+  if(kind==='month')return MONTHS_SHORT[+key.slice(5,7)-1]+' '+key.slice(0,4);
+  return key;
+}
+function statsPeriod(kind,key){
+  if(kind==='week')return{from:key,to:addDaysISO(key,6)};
+  if(kind==='month'){var y=+key.slice(0,4),m=+key.slice(5,7);return{from:key+'-01',to:key+'-'+String(new Date(y,m,0).getDate()).padStart(2,'0')};}
+  return{from:key+'-01-01',to:key+'-12-31'};
+}
+function statsCurrentKey(kind){var t=todayISO();return kind==='week'?mondayOf(t):kind==='month'?t.slice(0,7):t.slice(0,4);}
+// Earliest date to offer: the first logged activity, and always at least a year back.
+function statsFirstDate(all){
+  var m=addDaysISO(todayISO(),-372);
+  all.forEach(function(it){if(it.date&&it.date<m)m=it.date;});
+  return m;
+}
+function statsPeriodOptions(kind,all){
+  var t=todayISO(),first=statsFirstDate(all),out=[];
+  if(kind==='week'){
+    var f=mondayOf(first);
+    for(var w=mondayOf(t);w>=f&&out.length<700;w=addDaysISO(w,-7))out.push(w);
+  }else if(kind==='month'){
+    var y=+t.slice(0,4),m=+t.slice(5,7),fk=first.slice(0,7);
+    while(out.length<240){var k=y+'-'+String(m).padStart(2,'0');out.push(k);if(k<=fk)break;m--;if(!m){m=12;y--;}}
+  }else{
+    for(var yy=+t.slice(0,4);yy>=+first.slice(0,4)&&out.length<60;yy--)out.push(String(yy));
+  }
+  return out;
+}
+// how: prev (the period before), month (4 weeks earlier, weeks only), year (same period a year earlier)
+function statsShiftKey(kind,key,how){
+  if(kind==='week'){
+    if(how==='prev')return addDaysISO(key,-7);
+    if(how==='month')return addDaysISO(key,-28);
+    // Thursday decides the year a week belongs to, as in ISO week numbering.
+    var d=parseLocalDate(addDaysISO(key,3));d.setFullYear(d.getFullYear()-1);
+    return mondayOf(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));
+  }
+  if(kind==='month'){
+    var y=+key.slice(0,4),m=+key.slice(5,7);
+    if(how==='prev'){m--;if(!m){m=12;y--;}}else y--;
+    return y+'-'+String(m).padStart(2,'0');
+  }
+  return String(+key-1);
+}
+function statsCmpEnsure(){
+  if(!statsCmp.a){
+    statsCmp.a=statsCurrentKey(statsCmp.kind);
+    // Early in a week there's little to compare yet, so start from last week.
+    if(statsCmp.kind==='week'&&(parseLocalDate(todayISO()).getDay()+6)%7<2)statsCmp.a=addDaysISO(statsCmp.a,-7);
+  }
+  if(!statsCmp.b)statsCmp.b=statsShiftKey(statsCmp.kind,statsCmp.a,statsCmp.kind==='year'?'prev':'year');
+}
+function setStatsCmpKind(k){statsCmp.kind=k;statsCmp.a=null;statsCmp.b=null;statsPicked=null;renderStats();}
+function setStatsCmp(which,key){statsCmp[which]=key;statsPicked=null;renderStats();}
+function setStatsCmpPreset(how){statsCmp.b=statsShiftKey(statsCmp.kind,statsCmp.a,how);statsPicked=null;renderStats();}
+function swapStatsCmp(){var t=statsCmp.a;statsCmp.a=statsCmp.b;statsCmp.b=t;statsPicked=null;renderStats();}
+// The two periods being compared. When one of them is still under way, both
+// can be cut to the same number of days so a part week isn't set against a full one.
+function statsCmpPeriods(){
+  statsCmpEnsure();
+  var k=statsCmp.kind,A=statsPeriod(k,statsCmp.a),B=statsPeriod(k,statsCmp.b),t=todayISO();
+  var days=function(p){return Math.round((parseLocalDate(p.to)-parseLocalDate(p.from))/864e5)+1;};
+  var elapsed=null;
+  [A,B].forEach(function(p){if(t>=p.from&&t<=p.to){var e=Math.round((parseLocalDate(t)-parseLocalDate(p.from))/864e5)+1;elapsed=elapsed===null?e:Math.min(elapsed,e);}});
+  var cut=elapsed!==null&&statsCmp.sameDays;
+  if(cut){
+    [A,B].forEach(function(p){var e=addDaysISO(p.from,elapsed-1);if(e<p.to)p.to=e;});
+  }
+  return{A:A,B:B,elapsed:elapsed,cut:cut,fullDays:Math.max(days(statsPeriod(k,statsCmp.a)),days(statsPeriod(k,statsCmp.b)))};
+}
 
 function statsRunTypeLabel(r){
   if(r.runType==='hike')return'Hike';
@@ -5407,6 +5537,11 @@ function setStatsTypesAll(on,typesCsv){
 
 // Date range and the buckets the charts use (months, weeks, or days).
 function statsBounds(){
+  if(statsRange==='week'){
+    var wb=[];
+    for(var wi=0;wi<7;wi++){var wk=addDaysISO(statsWeek,wi);wb.push({key:wk,lbl:WEEKDAYS_SHORT[wi]+' '+parseLocalDate(wk).getDate(),long:WEEKDAYS_SHORT[wi]+' '+statsFmtDay(wk)});}
+    return{from:statsWeek,to:addDaysISO(statsWeek,6),buckets:wb,keyOf:function(d){return d;},per:'day'};
+  }
   if(statsRange==='year'){
     var y=String(statsYear);
     return{from:y+'-01-01',to:y+'-12-31',buckets:MONTHS_SHORT.map(function(m,i){return{key:y+'-'+String(i+1).padStart(2,'0'),lbl:m,long:m+' '+y};}),
@@ -5671,7 +5806,7 @@ function statsShowBubble(ev,id,bi){
     return'<div class="vol-bubble-row"><span><span class="vol-bubble-dot" style="display:inline-block;margin-right:5px;background:'+se.color+'"></span>'+escHtml(se.label)+'</span><b>'+d.fmtTip(d.values[bi][se.key],d.totals[bi])+'</b></div>';
   }).join('');
   bub.innerHTML='<div class="vol-bubble-title">'+escHtml(b.long)+'</div>'+(rows||'<div class="vol-bubble-row"><span>Nothing logged</span></div>')+
-    (rows?'<div class="vol-bubble-goal">Total '+d.unitLabel(d.totals[bi])+'</div>':'');
+    (rows&&d.unitLabel?'<div class="vol-bubble-goal">Total '+d.unitLabel(d.totals[bi])+'</div>':'');
   bub.style.display='block';
   var cr=chart.getBoundingClientRect(),br=col.getBoundingClientRect();
   var left=br.left-cr.left+br.width/2-bub.offsetWidth/2;
@@ -5689,10 +5824,11 @@ document.addEventListener('click',function(){
 function renderStats(){
   var el=document.getElementById('stats-body');if(!el)return;
   statsChartData={};
-  var bounds=statsBounds();
   var all=statsAllItems();
   var colors=statsTypeColors(all);
-  var inRange=function(d){return d>=bounds.from&&d<=bounds.to;};
+  var cmp=statsRange==='compare'?statsCmpPeriods():null;
+  var bounds=cmp?{from:cmp.A.from<cmp.B.from?cmp.A.from:cmp.B.from,to:cmp.A.to>cmp.B.to?cmp.A.to:cmp.B.to,buckets:[]}:statsBounds();
+  var inRange=cmp?function(d){return(d>=cmp.A.from&&d<=cmp.A.to)||(d>=cmp.B.from&&d<=cmp.B.to);}:function(d){return d>=bounds.from&&d<=bounds.to;};
   var tabItems=all.filter(function(it){return statsInTab(it)&&inRange(it.date);});
   var ex=statsExcluded();
   var items=tabItems.filter(function(it){return ex.indexOf(it.type)===-1;});
@@ -5702,9 +5838,14 @@ function renderStats(){
   // Tabs + range
   html+='<div class="st-tabs">'+[['all','All'],['primary',primaryLbl],['cross','Cross training']].map(function(t){
     return'<button class="st-tab'+(statsTab===t[0]?' on':'')+'" onclick="setStatsTab(\''+t[0]+'\')">'+t[1]+'</button>';}).join('')+'</div>';
-  html+='<div class="st-bar"><div class="st-seg">'+[['year','Year'],['12w','12 weeks'],['4w','4 weeks']].map(function(r){
+  var curMon=mondayOf(todayISO());
+  var weekNav='<div class="st-wknav"><button onclick="shiftStatsWeek(-1)" aria-label="Previous week">‹</button>'+
+    '<select class="form-input" aria-label="Pick a week" onchange="setStatsWeek(this.value)">'+statsPeriodOptions('week',all).map(function(w){
+      return'<option value="'+w+'"'+(w===statsWeek?' selected':'')+'>'+escHtml(statsPeriodName('week',w))+'</option>';}).join('')+'</select>'+
+    '<button onclick="shiftStatsWeek(1)" aria-label="Next week"'+(statsWeek>=curMon?' disabled':'')+'>›</button></div>';
+  html+='<div class="st-bar"><div class="st-seg">'+[['week','Week'],['4w','4 wks'],['12w','12 wks'],['year','Year'],['compare','Compare']].map(function(r){
     return'<button class="'+(statsRange===r[0]?'on':'')+'" onclick="setStatsRange(\''+r[0]+'\')">'+r[1]+'</button>';}).join('')+'</div>'+
-    (statsRange==='year'?'<div class="st-year"><button onclick="changeStatsYear(-1)" aria-label="Previous year">‹</button><span id="stats-year">'+statsYear+'</span><button onclick="changeStatsYear(1)" aria-label="Next year">›</button></div>':'<div class="st-year" style="font-weight:500;font-size:12px;color:var(--muted)">'+escHtml(MONTHS_SHORT[parseLocalDate(bounds.from).getMonth()]+' '+parseLocalDate(bounds.from).getDate())+' – today</div>')+
+    (statsRange==='compare'?'':statsRange==='week'?weekNav:statsRange==='year'?'<div class="st-year"><button onclick="changeStatsYear(-1)" aria-label="Previous year">‹</button><span id="stats-year">'+statsYear+'</span><button onclick="changeStatsYear(1)" aria-label="Next year">›</button></div>':'<div class="st-year" style="font-weight:500;font-size:12px;color:var(--muted)">'+escHtml(MONTHS_SHORT[parseLocalDate(bounds.from).getMonth()]+' '+parseLocalDate(bounds.from).getDate())+' – today</div>')+
     '</div>';
 
   // Type filter chips (types present in this tab and range)
@@ -5721,16 +5862,30 @@ function renderStats(){
     '</div>';
   }
 
+  if(cmp){
+    html+=renderStatsCompare(cmp,all,colors,ex);
+    el.innerHTML=html;return;
+  }
+
   // Headline numbers
   var sum=function(a,k){return a.reduce(function(s,r){return s+(r[k]||0);},0);};
   var tDur=sum(items,'dur'),tDist=sum(items,'dist'),tVert=sum(items,'vert');
   var card=function(v,l,c,sub){return'<div class="stat-card '+c+'"><div class="stat-label">'+l+'</div><div class="stat-val">'+v+'</div>'+(sub?'<div class="stat-sub">'+sub+'</div>':'')+'</div>';};
-  var weeksInRange=statsRange==='year'?Math.max(1,Math.min(52,(Math.min(Date.now(),parseLocalDate(bounds.to).getTime())-parseLocalDate(bounds.from).getTime())/604800000)):(statsRange==='12w'?12:4);
+  var subs=null;
+  if(statsRange==='week'){
+    var pFrom=addDaysISO(statsWeek,-7),pTo=addDaysISO(statsWeek,-1),pTodayCut=statsWeek===curMon?addDaysISO(pFrom,Math.round((parseLocalDate(todayISO())-parseLocalDate(statsWeek))/864e5)):pTo;
+    var prev=all.filter(function(it){return statsInTab(it)&&ex.indexOf(it.type)===-1&&it.date>=pFrom&&it.date<=pTodayCut;});
+    var dd=function(cur,was,fmt){var d=cur-was;if(Math.abs(d)<1e-6)return'same as week before';return(d>0?'▲ ':'▼ ')+fmt(Math.abs(d))+' vs week before';};
+    var vs=statsWeek===curMon?' (same days)':'';
+    subs={dur:dd(tDur,sum(prev,'dur'),function(v){return minsToHM(v);})+vs,dist:dd(tDist,sum(prev,'dist'),function(v){return v.toFixed(1)+' km';})+vs,
+      vert:dd(tVert,sum(prev,'vert'),function(v){return Math.round(v).toLocaleString()+' m';})+vs,n:dd(items.length,prev.length,function(v){return String(v);})+vs};
+  }
+  var weeksInRange=statsRange==='week'?1:statsRange==='year'?Math.max(1,Math.min(52,(Math.min(Date.now(),parseLocalDate(bounds.to).getTime())-parseLocalDate(bounds.from).getTime())/604800000)):(statsRange==='12w'?12:4);
   html+='<div class="stat-grid">'+
-    card((tDur/60).toFixed(tDur/60<100?1:0)+' h','Time','pu',((tDur/60)/weeksInRange).toFixed(1)+' h / week')+
-    card((tDist>=100?Math.round(tDist):tDist.toFixed(1))+' km','Distance','pk',(tDist/weeksInRange).toFixed(1)+' km / week')+
-    card(Math.round(tVert).toLocaleString()+' m','Vert','bl',Math.round(tVert/weeksInRange).toLocaleString()+' m / week')+
-    card(items.length,'Activities','am',(items.length/weeksInRange).toFixed(1)+' / week')+'</div>';
+    card((tDur/60).toFixed(tDur/60<100?1:0)+' h','Time','pu',subs?subs.dur:((tDur/60)/weeksInRange).toFixed(1)+' h / week')+
+    card((tDist>=100?Math.round(tDist):tDist.toFixed(1))+' km','Distance','pk',subs?subs.dist:(tDist/weeksInRange).toFixed(1)+' km / week')+
+    card(Math.round(tVert).toLocaleString()+' m','Vert','bl',subs?subs.vert:Math.round(tVert/weeksInRange).toLocaleString()+' m / week')+
+    card(items.length,'Activities','am',subs?subs.n:(items.length/weeksInRange).toFixed(1)+' / week')+'</div>';
   if(statsTab==='all'){
     var inR=function(r){return r.date&&inRange(r.date);};
     var str=(DB.strengths||[]).filter(inR),rec=(DB.recoveries||[]).filter(inR);
@@ -5803,15 +5958,250 @@ function renderStats(){
   el.innerHTML=html;
 }
 
+// Which zones count as easy and hard in the summary numbers.
+function statsEasyHard(n){return{easy:[0,1],hard:n>=4?[n-2,n-1]:[n-1]};}
+
+// ─── Weekly zone targets ────────────────────────────────────────────────────
+// Percent of heart-rate time per zone, one number per zone (summing to 100),
+// saved in DB.hrZoneTargets={pcts,preset}. If the zone count changes, the
+// saved targets no longer fit and the polarized default is used until reset.
+var ZONE_TARGET_PRESETS={
+  polarized:{name:'Polarized (80/20)',desc:'About 80% easy (Z1–Z2), very little in the middle, the rest hard. The most common split for ultra and endurance training.',
+    by:{3:[80,5,15],4:[20,60,5,15],5:[20,60,5,10,5],6:[15,65,5,7,5,3],7:[15,65,5,5,5,3,2]}},
+  pyramidal:{name:'Pyramidal',desc:'Still mostly easy (about 75%), with more tempo (Z3) and less at the very top. Common in a build or race-specific block.',
+    by:{3:[75,18,7],4:[20,55,17,8],5:[20,55,15,7,3],6:[15,60,13,7,3,2],7:[15,60,10,7,4,2,2]}}
+};
+function statsZoneTargets(n){
+  var t=DB.hrZoneTargets;
+  if(t&&Array.isArray(t.pcts)&&t.pcts.length===n)return{pcts:t.pcts.map(Number),preset:t.preset||'custom'};
+  return{pcts:ZONE_TARGET_PRESETS.polarized.by[n].slice(),preset:'polarized',isDefault:true};
+}
+var ZONE_TARGET_SLACK=5;   // percentage points either side that still count as on target
+function zoneTargetStatus(act,tgt){
+  if(Math.abs(act-tgt)<=ZONE_TARGET_SLACK)return{cls:'ok',txt:'On target'};
+  return{cls:'off',txt:act>tgt?'▲ '+Math.round(act-tgt)+' over':'▼ '+Math.round(tgt-act)+' under'};
+}
+function renderZoneTargets(cfg,zTot,zWeeks){
+  var n=cfg.tops.length+1,tg=statsZoneTargets(n);
+  var total=zTot.reduce(function(a,b){return a+b;},0)||1;
+  var act=zTot.map(function(s){return s/total*100;});
+  var scale=Math.max.apply(null,act.concat(tg.pcts))||100;
+  var eh=statsEasyHard(n),easyT=eh.easy.reduce(function(s,i){return s+tg.pcts[i];},0);
+  var h='<div class="card-header" style="margin-top:18px"><div class="card-title">Weekly zone targets</div><span class="card-link" onclick="openZoneTargetsModal()">Set targets</span></div>';
+  h+='<div class="st-note" style="margin-bottom:6px">'+
+    (tg.isDefault?'Using the default <b>polarized 80/20</b> split. Tap <b>Set targets</b> to change it.':(ZONE_TARGET_PRESETS[tg.preset]?ZONE_TARGET_PRESETS[tg.preset].name:'Your own')+' targets.')+
+    ' The bar is your share of time in each zone'+(statsRange==='week'?' this week':' across this period')+'; the line marks the target. Within '+ZONE_TARGET_SLACK+' points counts as on target.</div>';
+  h+=act.map(function(a,i){
+    var st=zoneTargetStatus(a,tg.pcts[i]);
+    return'<div class="st-trow"><div class="nm"><i style="background:'+hrZoneColor(i,n)+'"></i><span>'+escHtml(hrZoneName(cfg,i))+'</span></div>'+
+      '<div class="st-ttrack"><div style="width:'+(a/scale*100)+'%;background:'+hrZoneColor(i,n)+'"></div><b style="left:'+(tg.pcts[i]/scale*100)+'%" title="Target '+tg.pcts[i]+'%"></b></div>'+
+      '<div class="st-tval">'+Math.round(a)+'%<small> / '+tg.pcts[i]+'%</small></div><div class="st-tstat '+st.cls+'">'+st.txt+'</div></div>';
+  }).join('');
+  // Over several weeks: how many hit the easy-share target.
+  var wkKeys=Object.keys(zWeeks||{}).filter(function(k){return zWeeks[k].some(function(s){return s>0;});});
+  if(statsRange!=='week'&&wkKeys.length>1){
+    var hit=wkKeys.filter(function(k){
+      var z=zWeeks[k],tt=z.reduce(function(a,b){return a+b;},0)||1;
+      return eh.easy.reduce(function(s,i){return s+z[i]/tt*100;},0)>=easyT-ZONE_TARGET_SLACK;
+    }).length;
+    h+='<div class="st-note" style="margin-top:8px">Easy time (Z1–Z2) reached its '+easyT+'% target in <b>'+hit+' of '+wkKeys.length+'</b> weeks with heart-rate data.</div>';
+  }
+  return h;
+}
+var zoneTgtDraft=null;
+function openZoneTargetsModal(){
+  closeAllModals();
+  var n=hrZoneCfg().tops.length+1,tg=statsZoneTargets(n);
+  zoneTgtDraft={pcts:tg.pcts.slice(),preset:tg.preset};
+  var wrap=document.createElement('div');
+  wrap.className='modal-overlay';
+  wrap.innerHTML='<div class="modal" style="max-width:440px"><div class="modal-title">Weekly zone targets<button class="modal-close" onclick="closeAllModals()">✕</button></div><div id="tgt-body"></div></div>';
+  wrap.addEventListener('click',function(e){if(e.target===wrap)closeAllModals();});
+  document.getElementById('modal-container').appendChild(wrap);
+  renderZoneTargetEditor();
+}
+function renderZoneTargetEditor(){
+  var el=document.getElementById('tgt-body');if(!el)return;
+  var cfg=hrZoneCfg(),n=cfg.tops.length+1,d=zoneTgtDraft;
+  var tot=d.pcts.reduce(function(a,b){return a+(+b||0);},0);
+  el.innerHTML=
+    '<div class="st-note" style="margin-bottom:12px">What share of your heart-rate time you aim to spend in each zone over a week. Start from a preset, then adjust any zone.</div>'+
+    '<div class="tgt-presets">'+Object.keys(ZONE_TARGET_PRESETS).map(function(k){
+      var pr=ZONE_TARGET_PRESETS[k];
+      return'<button class="tgt-preset'+(d.preset===k?' on':'')+'" onclick="zoneTgtPreset(\''+k+'\')">'+escHtml(pr.name)+'<small>'+escHtml(pr.desc)+'</small></button>';
+    }).join('')+'</div>'+
+    d.pcts.map(function(v,i){
+      return'<div class="tgt-edit-row"><i style="background:'+hrZoneColor(i,n)+'"></i><div>'+escHtml(hrZoneName(cfg,i))+' <span class="rng">'+hrZoneRange(cfg,i)+' bpm</span></div>'+
+        '<div style="display:flex;align-items:center;gap:4px"><input class="form-input" type="number" inputmode="numeric" min="0" max="100" value="'+v+'" oninput="zoneTgtSet('+i+',this.value)" style="text-align:right"><span style="color:var(--muted)">%</span></div></div>';
+    }).join('')+
+    '<div id="tgt-total" style="font-size:12px;margin:2px 0 14px;text-align:right;color:'+(tot===100?'var(--green)':'var(--amber)')+'">Total '+tot+'%'+(tot===100?'':' (needs to be 100%)')+'</div>'+
+    '<div style="display:flex;gap:8px"><button class="btn btn-pink" style="flex:1;justify-content:center" onclick="saveZoneTargets()">Save targets</button><button class="btn btn-outline" onclick="closeAllModals()">Cancel</button></div>';
+}
+function zoneTgtPreset(k){zoneTgtDraft.pcts=ZONE_TARGET_PRESETS[k].by[zoneTgtDraft.pcts.length].slice();zoneTgtDraft.preset=k;renderZoneTargetEditor();}
+function zoneTgtSet(i,v){
+  zoneTgtDraft.pcts[i]=Math.max(0,Math.min(100,parseInt(v,10)||0));
+  zoneTgtDraft.preset='custom';
+  document.querySelectorAll('.tgt-preset.on').forEach(function(b){b.classList.remove('on');});
+  var tot=zoneTgtDraft.pcts.reduce(function(a,b){return a+b;},0),el=document.getElementById('tgt-total');
+  if(el){el.textContent='Total '+tot+'%'+(tot===100?'':' (needs to be 100%)');el.style.color=tot===100?'var(--green)':'var(--amber)';}
+}
+function saveZoneTargets(){
+  var d=zoneTgtDraft,tot=d.pcts.reduce(function(a,b){return a+b;},0);
+  if(tot!==100){var el=document.getElementById('tgt-total');if(el)el.textContent='Total '+tot+'%: the zones need to add up to 100%.';return;}
+  var preset='custom';
+  Object.keys(ZONE_TARGET_PRESETS).forEach(function(k){if(ZONE_TARGET_PRESETS[k].by[d.pcts.length].join()===d.pcts.join())preset=k;});
+  DB.hrZoneTargets={pcts:d.pcts.slice(),preset:preset};
+  save();closeAllModals();renderStats();
+}
+
+// ─── Compare two weeks, months or years ─────────────────────────────────────
+function statsAgg(items,cfg,estimate){
+  var n=cfg.tops.length+1,a={dur:0,dist:0,vert:0,n:items.length,hrSum:0,hrDur:0,z:new Array(n).fill(0),byType:{}};
+  items.forEach(function(it){
+    a.dur+=it.dur;a.dist+=it.dist;a.vert+=it.vert;
+    if(it.hr>0&&it.dur>0){a.hrSum+=it.hr*it.dur;a.hrDur+=it.dur;}
+    var r=statsItemZones(it,cfg,estimate);if(r)r.z.forEach(function(s,i){a.z[i]+=s;});
+    var t=a.byType[it.type]=a.byType[it.type]||{n:0,dur:0,dist:0,vert:0};
+    t.n++;t.dur+=it.dur;t.dist+=it.dist;t.vert+=it.vert;
+  });
+  a.zTot=a.z.reduce(function(x,y){return x+y;},0);
+  return a;
+}
+// Paired columns: A and B side by side in each slot.
+function statsPairChart(id,slots,va,vb,colA,colB,nameA,nameB,fmtAxis,fmtTip){
+  var max=statsNiceMax(Math.max.apply(null,va.concat(vb,[0]))*1.05);
+  var h='<div class="st-chart" id="'+id+'">';
+  [0,.5,1].forEach(function(f){h+='<div class="st-grid'+(f===0?' base':'')+'" style="bottom:'+(f*100)+'%"><span>'+fmtAxis(max*f)+'</span></div>';});
+  h+='<div class="st-cols">';
+  slots.forEach(function(sl,i){
+    var top=Math.max(va[i],vb[i]);
+    var bar=function(v,c){return'<div style="height:'+(top?v/top*100:0)+'%;background:'+c+'"></div>';};
+    h+='<div class="st-col'+(statsPicked===id+'|'+sl.key?' picked':'')+'" onclick="statsShowBubble(event,\''+id+'\','+i+')" aria-label="'+escHtml(sl.long)+'"><div class="st-stack st-pair" style="height:'+(top/max*100)+'%">'+bar(va[i],colA)+bar(vb[i],colB)+'</div></div>';
+  });
+  h+='</div><div class="st-bubble" id="'+id+'-bubble"></div></div>';
+  h+='<div class="st-xlab">'+slots.map(function(sl){return'<span>'+escHtml(sl.lbl)+'</span>';}).join('')+'</div>';
+  statsChartData[id]={bounds:{buckets:slots},series:[{key:'b',label:nameB,color:colB},{key:'a',label:nameA,color:colA}],
+    values:slots.map(function(_,i){return{a:va[i],b:vb[i]};}),totals:slots.map(function(){return 0;}),fmtTip:fmtTip,unitLabel:null};
+  return h;
+}
+function renderStatsCompare(cmp,all,colors,ex){
+  var k=statsCmp.kind,cfg=hrZoneCfg(),n=cfg.tops.length+1,estimate=DB.statsHrEstimate!==false,m=statsMetric;
+  var colA='var(--pink)',colB='var(--blue)';
+  var nameA=statsPeriodName(k,statsCmp.a),nameB=statsPeriodName(k,statsCmp.b);
+  var opts=statsPeriodOptions(k,all);
+  [statsCmp.a,statsCmp.b].forEach(function(x){if(opts.indexOf(x)===-1)opts.push(x);});
+  opts.sort().reverse();
+  var sel=function(which){return'<select class="form-input" onchange="setStatsCmp(\''+which+'\',this.value)">'+opts.map(function(o){
+    return'<option value="'+o+'"'+(o===statsCmp[which]?' selected':'')+'>'+escHtml(statsPeriodName(k,o))+'</option>';}).join('')+'</select>';};
+  var presets={week:[['prev','Week before'],['month','4 weeks before'],['year','Same week last year']],month:[['prev','Month before'],['year','Same month last year']],year:[['prev','Year before']]}[k];
+  var h='<div class="card st-card"><div class="card-header"><div class="card-title">Compare</div><div class="st-seg">'+[['week','Weeks'],['month','Months'],['year','Years']].map(function(x){
+    return'<button class="'+(k===x[0]?'on':'')+'" onclick="setStatsCmpKind(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div></div>'+
+    '<div class="st-cmp-pick"><span class="lbl"><i style="background:'+colA+'"></i>This</span>'+sel('a')+
+    '<span class="lbl"><i style="background:'+colB+'"></i>Against</span>'+sel('b')+'</div>'+
+    '<div class="st-cmp-presets">'+presets.map(function(pr){
+      var on=statsShiftKey(k,statsCmp.a,pr[0])===statsCmp.b;
+      return'<button class="st-chip" style="'+(on?'border-color:var(--pink);box-shadow:inset 0 0 0 1px var(--pink)':'color:var(--muted)')+'" onclick="setStatsCmpPreset(\''+pr[0]+'\')">'+pr[1]+'</button>';}).join('')+
+      '<button class="st-chip-link" onclick="swapStatsCmp()">⇅ Swap</button></div>';
+  if(cmp.elapsed!==null&&cmp.elapsed<cmp.fullDays){
+    h+='<div class="st-note" style="margin-top:8px"><label style="cursor:pointer"><input type="checkbox" '+(statsCmp.sameDays?'checked':'')+' onchange="statsCmp.sameDays=this.checked;renderStats()" style="accent-color:var(--pink);vertical-align:-2px"> Compare only the first '+(cmp.elapsed===1?'day':cmp.elapsed+' days')+' of each, since one is still under way</label></div>';
+  }
+  h+='</div>';
+
+  var pick=function(p){return all.filter(function(it){return statsInTab(it)&&ex.indexOf(it.type)===-1&&it.date>=p.from&&it.date<=p.to;});};
+  var iA=pick(cmp.A),iB=pick(cmp.B),A=statsAgg(iA,cfg,estimate),B=statsAgg(iB,cfg,estimate);
+  if(!iA.length&&!iB.length)return h+'<div class="card st-card"><div class="empty-state">Nothing logged in either period.</div></div>';
+
+  // Headline table
+  var eh=statsEasyHard(n);
+  var share=function(a,idx){return a.zTot?idx.reduce(function(s,i){return s+a.z[i];},0)/a.zTot*100:null;};
+  var km=function(v){return(v>=100?Math.round(v):v.toFixed(1))+' km';};
+  var rows=[
+    ['Time',A.dur,B.dur,function(v){return minsToHM(v);}],
+    ['Distance',A.dist,B.dist,km],
+    ['Vert',A.vert,B.vert,function(v){return Math.round(v).toLocaleString()+' m';}],
+    ['Activities',A.n,B.n,function(v){return String(Math.round(v));}],
+    ['Avg HR',A.hrDur?A.hrSum/A.hrDur:null,B.hrDur?B.hrSum/B.hrDur:null,function(v){return Math.round(v)+' bpm';},true],
+    ['Easy (Z1–Z2)',share(A,eh.easy),share(B,eh.easy),function(v){return Math.round(v)+'%';},true],
+    ['Hard (Z'+(eh.hard[0]+1)+(eh.hard.length>1?'–Z'+(eh.hard[1]+1):'')+')',share(A,eh.hard),share(B,eh.hard),function(v){return Math.round(v)+'%';},true]
+  ];
+  var change=function(a,b,fmt,points){
+    if(a===null||b===null)return'<span class="same">–</span>';
+    var d=a-b;
+    if(Math.abs(d)<(points?0.5:1e-6))return'<span class="same">same</span>';
+    var cls=d>0?'up':'down',arrow=d>0?'▲ ':'▼ ';
+    if(points)return'<span class="'+cls+'">'+arrow+(fmt===rows[4][3]?Math.round(Math.abs(d))+' bpm':Math.round(Math.abs(d))+' pts')+'</span>';
+    return'<span class="'+cls+'">'+arrow+fmt(Math.abs(d))+(b>0?'<small>'+(d>0?'+':'−')+Math.round(Math.abs(d)/b*100)+'%</small>':'')+'</span>';
+  };
+  h+='<div class="card st-card"><div class="st-cmp-tbl"><div class="st-cmp-row head"><span class="l"></span><span style="color:'+colA+'">This</span><span style="color:'+colB+'">Against</span><span>Change</span></div>'+
+    rows.map(function(r){
+      return'<div class="st-cmp-row"><span class="l">'+escHtml(r[0])+'</span><span><b>'+(r[1]===null?'–':r[3](r[1]))+'</b></span><span>'+(r[2]===null?'–':r[3](r[2]))+'</span>'+change(r[1],r[2],r[3],r[4])+'</div>';
+    }).join('')+'</div></div>';
+
+  // Side-by-side chart
+  var slots=[],slotOf;
+  if(k==='week'){
+    for(var i=0;i<7;i++)slots.push({key:'d'+i,lbl:WEEKDAYS_SHORT[i],long:WEEKDAYS_SHORT[i]+' · '+statsFmtDay(addDaysISO(cmp.A.from,i))+' vs '+statsFmtDay(addDaysISO(cmp.B.from,i))});
+    slotOf=function(d,p){return Math.round((parseLocalDate(d)-parseLocalDate(p.from))/864e5);};
+  }else if(k==='month'){
+    for(var j=1;j<=31;j++)slots.push({key:'d'+j,lbl:(j===1||j%5===0)?String(j):'',long:'Day '+j});
+    slotOf=function(d){return +d.slice(8,10)-1;};
+  }else{
+    MONTHS_SHORT.forEach(function(mo,mi){slots.push({key:'m'+mi,lbl:mo,long:mo});});
+    slotOf=function(d){return +d.slice(5,7)-1;};
+  }
+  var fill=function(list,p){var v=slots.map(function(){return 0;});list.forEach(function(it){var si=slotOf(it.date,p);if(si>=0&&si<v.length){var x=statsMetricOf(it,m);v[si]+=m==='time'?x/60:x;}});return v;};
+  var va=fill(iA,cmp.A),vb=fill(iB,cmp.B);
+  var unitOf={time:'h',dist:'km',vert:'m'}[m];
+  var fmtV=function(v){return m==='time'?minsToHM(v*60):m==='dist'?(v<10?v.toFixed(1):Math.round(v))+' km':Math.round(v).toLocaleString()+' m';};
+  h+='<div class="card st-card"><div class="card-header"><div class="card-title">'+({time:'Time',dist:'Distance',vert:'Vert'}[m])+' by '+({week:'day',month:'day of month',year:'month'}[k])+'</div>'+
+    '<div class="st-seg">'+[['time','Time'],['dist','Distance'],['vert','Vert']].map(function(x){return'<button class="'+(m===x[0]?'on':'')+'" onclick="setStatsMetric(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div></div>'+
+    statsPairChart('st-cmp',slots,va,vb,colA,colB,nameA,nameB,function(v){return v?(m==='time'&&v<10?+v.toFixed(1):Math.round(v).toLocaleString())+' '+unitOf:'0';},function(v){return fmtV(v);})+
+    '<div class="st-legend"><span><i style="background:'+colA+'"></i>'+escHtml(nameA)+'</span><span><i style="background:'+colB+'"></i>'+escHtml(nameB)+'</span></div>'+
+    '<div class="st-note" style="margin-top:6px">Tap a pair of bars for the numbers.</div></div>';
+
+  // By type
+  var types=Object.keys(colors).filter(function(t){return A.byType[t]||B.byType[t];});
+  if(types.length){
+    var mv=function(a,t){return a.byType[t]?statsMetricOf(a.byType[t],m):0;};
+    types.sort(function(x,y){return(mv(A,y)+mv(B,y))-(mv(A,x)+mv(B,x));});
+    h+='<div class="card st-card"><div class="card-header"><div class="card-title">By activity type</div></div><div class="st-cmp-tbl">'+
+      '<div class="st-cmp-row head"><span class="l">Type</span><span style="color:'+colA+'">This</span><span style="color:'+colB+'">Against</span><span>Change</span></div>'+
+      types.map(function(t){
+        var a=mv(A,t),b=mv(B,t),fm=function(v){return statsFmtMetric(v,m);};
+        return'<div class="st-cmp-row"><span class="l"><span class="st-type-name"><i style="background:'+colors[t]+'"></i><span>'+escHtml(t)+'</span></span></span><span><b>'+(a?fm(a):'–')+'</b></span><span>'+(b?fm(b):'–')+'</span>'+change(a,b,fm)+'</div>';
+      }).join('')+'</div></div>';
+  }
+
+  // Zones side by side, with the weekly targets
+  if(A.zTot||B.zTot){
+    var tg=statsZoneTargets(n);
+    var zbar=function(z,tt){return'<div class="st-zbar">'+(tt?z.map(function(s,i){return s>0?'<div style="flex:'+s+' 1 0;background:'+hrZoneColor(i,n)+'"></div>':'';}).join(''):'<div style="flex:1;background:var(--surface2)"></div>')+'</div>';};
+    h+='<div class="card st-card"><div class="card-header"><div class="card-title">Heart-rate zones</div><span class="card-link" onclick="openZoneTargetsModal()">Set targets</span></div>'+
+      '<div class="st-zcmp"><span>This</span>'+zbar(A.z,A.zTot)+'<span>Against</span>'+zbar(B.z,B.zTot)+'<span>Target</span>'+zbar(tg.pcts,100)+'</div>'+
+      '<div class="st-cmp-tbl" style="margin-top:10px"><div class="st-cmp-row head" style="grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,.8fr))"><span class="l">Zone</span><span style="color:'+colA+'">This</span><span style="color:'+colB+'">Against</span><span>Target</span></div>'+
+      A.z.map(function(_,i){
+        var pa=A.zTot?A.z[i]/A.zTot*100:null,pb=B.zTot?B.z[i]/B.zTot*100:null;
+        var st=pa===null?null:zoneTargetStatus(pa,tg.pcts[i]);
+        return'<div class="st-cmp-row" style="grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,.8fr))"><span class="l"><span class="st-type-name"><i style="background:'+hrZoneColor(i,n)+'"></i><span>'+escHtml(hrZoneName(cfg,i))+'</span></span></span>'+
+          '<span><b style="color:'+(st?(st.cls==='ok'?'var(--green)':'var(--amber)'):'inherit')+'">'+(pa===null?'–':Math.round(pa)+'%')+'</b></span><span>'+(pb===null?'–':Math.round(pb)+'%')+'</span><span class="same">'+tg.pcts[i]+'%</span></div>';
+      }).join('')+'</div>'+
+      '<div class="st-note" style="margin-top:8px">'+(tg.isDefault?'Targets are the default polarized 80/20 split. ':'')+'Green means within '+ZONE_TARGET_SLACK+' points of the target.</div></div>';
+  }
+  return h;
+}
+
 function renderStatsZones(items,shownTypes,colors,bounds,idx){
   var cfg=hrZoneCfg(),n=cfg.tops.length+1;
   var estimate=DB.statsHrEstimate!==false;
   var zTot=new Array(n).fill(0),byType={},cnt={stream:0,avg:0,none:0};
   var zVals=bounds.buckets.map(function(){return{};});
+  var zWeeks={};
   items.forEach(function(it){
     var r=statsItemZones(it,cfg,estimate);
     if(!r){cnt.none++;return;}
     cnt[r.src]++;
+    var wz=zWeeks[mondayOf(it.date)]=zWeeks[mondayOf(it.date)]||new Array(n).fill(0);
+    r.z.forEach(function(s,i){wz[i]+=s;});
     var bt=byType[it.type]=byType[it.type]||new Array(n).fill(0);
     var bi=idx[bounds.keyOf(it.date)];
     r.z.forEach(function(s,i){zTot[i]+=s;bt[i]+=s;if(bi!==undefined)zVals[bi]['z'+i]=(zVals[bi]['z'+i]||0)+s/60;});
@@ -5830,7 +6220,7 @@ function renderStatsZones(items,shownTypes,colors,bounds,idx){
     loadBtn+'</div>';
   if(!total){return h+'<div class="empty-state" style="padding:18px 10px">No heart-rate data for these activities yet.</div>'+cover+'</div>';}
 
-  var easyIdx=[0,1],hardIdx=n>=4?[n-2,n-1]:[n-1];
+  var eh=statsEasyHard(n),easyIdx=eh.easy,hardIdx=eh.hard;
   var pct=function(i){return zTot[i]/total*100;};
   var easy=easyIdx.reduce(function(s,i){return s+pct(i);},0),hard=hardIdx.reduce(function(s,i){return s+pct(i);},0);
   var hm=function(sec){return minsToHM(sec/60);};
@@ -5841,6 +6231,7 @@ function renderStatsZones(items,shownTypes,colors,bounds,idx){
   h+='<div class="st-zleg">'+zTot.map(function(s,i){
     return'<i style="background:'+hrZoneColor(i,n)+'"></i><span>'+escHtml(hrZoneName(cfg,i))+' <span class="muted">'+hrZoneRange(cfg,i)+' bpm</span></span><span class="muted">'+hm(s)+'</span><b>'+Math.round(pct(i))+'%</b>';
   }).join('')+'</div>';
+  h+=renderZoneTargets(cfg,zTot,zWeeks);
 
   // Per-type table
   var rowTypes=shownTypes.filter(function(t){return byType[t]&&byType[t].some(function(s){return s>0;});});
