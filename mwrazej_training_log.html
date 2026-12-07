@@ -651,6 +651,7 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
     <div><select id="dash-week-select" class="form-input" onchange="changeDashWeek(parseInt(this.value))" style="font-size:12px;padding:6px 10px;min-width:170px"></select></div>
   </div>
   <div id="race-strip" style="display:none"></div>
+  <div id="lthr-alert" style="display:none;margin-bottom:12px"></div>
   <div class="section-title" id="dash-primary-sport-title" style="color:var(--text);font-size:13px;font-weight:700;letter-spacing:.5px">Running Stats</div>
   <div class="stat-grid">
     <div class="stat-card pk">
@@ -1135,7 +1136,7 @@ function importData(e){
   e.target.value='';
 }
 
-function renderAll(){ensureGoalData();renderDash();renderWeekRow();renderVolChart();renderRecentActs();renderLog(logFilter);renderCalendar();renderGoals();renderRaces();renderRaceStrip();renderComingUp();renderPlanImports();renderPlansPage();renderNutrition();updateThemeButtons();updateVolumeModeButtons();updateVolumeMetricButtons();updateSportUI();renderStravaStatus();}
+function renderAll(){ensureGoalData();renderDash();renderWeekRow();renderVolChart();renderRecentActs();renderLog(logFilter);renderCalendar();renderGoals();renderRaces();renderRaceStrip();renderComingUp();renderPlanImports();renderPlansPage();renderNutrition();updateThemeButtons();updateVolumeModeButtons();updateVolumeMetricButtons();updateSportUI();renderStravaStatus();renderLthrAlert();}
 
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 
@@ -5756,7 +5757,13 @@ function statsHrTodo(){
 async function stravaLoadHrData(opts){
   opts=opts||{};
   if(hrFetch.busy||!DB.stravaTokens||!DB.stravaTokens.accessToken)return;
-  var todo=statsHrTodo().slice(0,opts.limit||80);
+  var limit=opts.limit||80,todo=statsHrTodo().slice(0,limit);
+  // Then hard-looking runs that only have a histogram so far, so threshold
+  // detection can look at them (a small batch each time).
+  var effIds={},have={};
+  todo.forEach(function(t){have[t.id]=1;});
+  lthrRunItems().forEach(function(r){effIds[r.id]=1;});
+  lthrBackfillTodo().slice(0,Math.min(limit-todo.length,opts.quiet?15:40)).forEach(function(t){if(!have[t.id]){have[t.id]=1;todo.push(t);}});
   if(!todo.length){if(!opts.quiet){hrFetch.msg='All heart-rate data is loaded.';renderStats();}return;}
   hrFetch.busy=true;hrFetch.msg='Loading heart-rate data… 0 of '+todo.length;
   if(!opts.quiet)renderStats();
@@ -5765,16 +5772,21 @@ async function stravaLoadHrData(opts){
     var token=await stravaGetValidToken();
     if(!token){hrFetch.busy=false;hrFetch.msg='';return;}
     if(!DB.hrHist)DB.hrHist={};
+    if(!DB.hrEff)DB.hrEff={};
     for(var i=0;i<todo.length;i++){
-      var resp=await fetch('https://www.strava.com/api/v3/activities/'+todo[i].id+'/streams?keys=time,heartrate&key_by_type=true',
+      var resp=await fetch('https://www.strava.com/api/v3/activities/'+todo[i].id+'/streams?keys=time,heartrate,temp&key_by_type=true',
         {headers:{'Authorization':'Bearer '+token}});
       if(resp.status===429){stopped='Strava\'s rate limit was reached. Try again in 15 minutes.';break;}
       if(resp.status===401){stopped='Strava sign-in expired. Reconnect Strava in Settings.';break;}
-      if(resp.status===404||resp.status===403){DB.hrHist[todo[i].id]=0;done++;continue;}
+      if(resp.status===404||resp.status===403){if(!DB.hrHist[todo[i].id])DB.hrHist[todo[i].id]=0;if(effIds[todo[i].id])DB.hrEff[todo[i].id]=0;done++;continue;}
       if(!resp.ok){stopped='Strava error '+resp.status+'.';break;}
       var data=await resp.json();
-      var h=data&&data.heartrate&&data.time?hrHistFromStream(data.time.data||[],data.heartrate.data||[]):null;
-      DB.hrHist[todo[i].id]=h||0;
+      var ok=data&&data.heartrate&&data.time;
+      if(!(DB.hrHist[todo[i].id]&&DB.hrHist[todo[i].id].s)){
+        var h=ok?hrHistFromStream(data.time.data||[],data.heartrate.data||[]):null;
+        DB.hrHist[todo[i].id]=h||0;
+      }
+      if(effIds[todo[i].id])DB.hrEff[todo[i].id]=ok?lthrAnalyzeStream(data.time.data||[],data.heartrate.data||[],data.temp?data.temp.data:null):0;
       done++;
       hrFetch.msg='Loading heart-rate data… '+done+' of '+todo.length;
       if(done%10===0){save();if(!opts.quiet)renderStats();}
@@ -5784,7 +5796,262 @@ async function stravaLoadHrData(opts){
   save();
   var left=statsHrTodo().length;
   hrFetch.msg=stopped||('Loaded heart-rate data for '+done+' activit'+(done===1?'y':'ies')+'.'+(left?' '+left+' more to go: Strava allows about 100 per 15 minutes, so tap again later.':''));
+  renderLthrAlert();
   if(document.getElementById('page-stats')&&document.getElementById('page-stats').classList.contains('active'))renderStats();
+}
+
+// ─── Threshold heart rate (LTHR) detection ─────────────────────────────────
+// Looks for hard, steady efforts in run heart-rate streams and estimates LTHR
+// with the SWAP / Friel rule: average HR over the last 20 minutes of a hard
+// 30-minute effort. Each run gets a small summary in DB.hrEff[stravaId]
+// ({hr, at, sd, t} for its best such window, or 0 when it has none); the raw
+// stream isn't kept. Zones never change on their own: when the estimate moves,
+// the dashboard asks first.
+var LTHR_LOOKBACK=60;   // days of runs the estimate comes from
+var LTHR_HOT_C=30;      // device temperature at or above this skips the run (watches read warm)
+var LTHR_MAX_RACE=90;   // races longer than this (minutes) read high and are skipped
+
+function lthrRunItems(){
+  var out=[];
+  (DB.runs||[]).forEach(function(r){
+    if(!r.stravaId||r.bikeType||!r.date||!(pf(r.hr)>0)||!(pf(r.dur)>=30))return;
+    out.push({id:String(r.stravaId),date:r.date,dur:pf(r.dur),name:r.notes||'',run:r});
+  });
+  return out;
+}
+function lthrIsRace(r){
+  var id=String(r.stravaId||'');
+  return(DB.races||[]).some(function(x){return x.stravaActivityId&&String(x.stravaActivityId)===id;})||/\brace\b/i.test(r.notes||'');
+}
+function lthrHinted(r){
+  return lthrIsRace(r)||r.runType==='workout'||/tempo|threshold|\btt\b|time trial|\blt\b|\brace\b|interval|hill reps?/i.test(r.notes||'');
+}
+// Highest possible 20-minute average from a histogram: the mean of its top
+// 20 minutes of samples. Used to pick which older runs are worth a request.
+function hrHistUpper(h,secs){
+  if(!h||!Array.isArray(h.s))return 0;
+  var left=secs,sum=0;
+  for(var i=h.s.length-1;i>=0&&left>0;i--){
+    var take=Math.min(left,h.s[i]||0);
+    sum+=take*(h.lo+i*HR_BIN+HR_BIN-1);left-=take;
+  }
+  return left>0?0:sum/secs;
+}
+function lthrCurrent(){var z=DB.hrZones;return z&&+z.lthr>0?+z.lthr:0;}
+// Runs from the last 6 months that have a histogram but no effort summary yet,
+// best-looking first. Ones that can't come near threshold are left out.
+function lthrBackfillTodo(){
+  var eff=DB.hrEff||{},hist=DB.hrHist||{},since=addDaysISO(todayISO(),-180);
+  var ref=lthrCurrent();
+  if(!ref)lthrEfforts().forEach(function(e){if(e.date>=since&&e.hr>ref)ref=e.hr;});
+  var out=[];
+  lthrRunItems().forEach(function(r){
+    if(r.date<since||Object.prototype.hasOwnProperty.call(eff,r.id))return;
+    var h=hist[r.id];if(!h||!h.s)return;
+    var ub=hrHistUpper(h,1200),hint=lthrHinted(r.run);
+    if(ref&&ub<ref*(hint?.88:.93))return;
+    out.push({id:r.id,date:r.date,ub:ub+(hint?5:0)});
+  });
+  out.sort(function(a,b){return b.ub-a.ub;});
+  return out;
+}
+// Best "last 20 of a hard 30" window in the first 90 minutes of a run.
+// Works on 10-second buckets of moving time (pauses removed). A window counts
+// when the first 10 minutes were already hard (so HR had settled), HR held
+// steady over the last 20, and the wrist sensor wasn't spiking.
+function lthrAnalyzeStream(time,hr,temp){
+  var B=10,MAXS=5400,sum=[],w=[],tsum=[],tw=[],jb=[],mt=0;
+  for(var i=0;i<hr.length-1;i++){
+    var dt=time[i+1]-time[i],v=hr[i];
+    if(!(dt>0&&dt<=30))continue;
+    if(mt>=MAXS)break;
+    var k=Math.floor(mt/B);
+    if(v>=30&&v<=240){
+      sum[k]=(sum[k]||0)+v*dt;w[k]=(w[k]||0)+dt;
+      if(temp&&typeof temp[i]==='number'){tsum[k]=(tsum[k]||0)+temp[i]*dt;tw[k]=(tw[k]||0)+dt;}
+    }
+    if(dt<=5&&Math.abs((hr[i+1]||0)-v)>=15)jb[k]=(jb[k]||0)+1;
+    mt+=dt;
+  }
+  var n=sum.length,hb=[];
+  for(var j=0;j<n;j++)hb.push(w[j]>=5?sum[j]/w[j]:null);
+  var W=180,F=60,best=null;
+  for(var s=0;s+W<=n;s++){
+    var a=0,an=0,b=0,bn=0,jumps=0,ts=0,tn=0;
+    for(var q=s;q<s+W;q++){
+      jumps+=jb[q]||0;
+      if(hb[q]===null)continue;
+      if(q<s+F){a+=hb[q];an++;}else{b+=hb[q];bn++;if(tw[q]){ts+=tsum[q];tn+=tw[q];}}
+    }
+    if(an<F*.85||bn<(W-F)*.9)continue;
+    var f10=a/an,l20=b/bn;
+    if(best&&l20<=best.hr)continue;
+    if(f10<l20*.92||jumps>6)continue;
+    var vs=0;for(var r=s+F;r<s+W;r++)if(hb[r]!==null)vs+=(hb[r]-l20)*(hb[r]-l20);
+    var sd=Math.sqrt(vs/bn);
+    if(sd>7)continue;
+    best={hr:Math.round(l20*10)/10,at:Math.round(s*B/60),sd:Math.round(sd*10)/10};
+    if(tn)best.t=Math.round(ts/tn);
+  }
+  return best||0;
+}
+// Every usable effort, oldest first. "hard" means within 5% of the best
+// effort in the 120 days up to it, or a run marked as a race or workout.
+function lthrEfforts(){
+  var eff=DB.hrEff||{},out=[];
+  lthrRunItems().forEach(function(r){
+    var e=eff[r.id];if(!e||!e.hr)return;
+    var race=lthrIsRace(r.run);
+    if(race&&r.dur>LTHR_MAX_RACE)return;
+    if(e.t!=null&&e.t>=LTHR_HOT_C)return;
+    out.push({id:r.id,date:r.date,hr:e.hr,at:e.at,name:r.name,race:race,hint:lthrHinted(r.run)});
+  });
+  out.sort(function(a,b){return a.date.localeCompare(b.date);});
+  out.forEach(function(e,i){
+    var from=addDaysISO(e.date,-120),top=e.hr;
+    for(var k=i-1;k>=0&&out[k].date>=from;k--)if(out[k].hr>top)top=out[k].hr;
+    e.hard=e.hint||e.hr>=top*.95;
+  });
+  return out;
+}
+function lthrBestRecent(){
+  var since=addDaysISO(todayISO(),-LTHR_LOOKBACK),best=null;
+  lthrEfforts().forEach(function(e){if(e.hard&&e.date>=since&&(!best||e.hr>=best.hr))best=e;});
+  return best;
+}
+// What to suggest, if anything. Upward moves need one effort above the
+// current LTHR; downward ones need at least two marked hard sessions that
+// all came in clearly lower, since an easy month alone says nothing.
+function lthrSuggestion(){
+  var best=lthrBestRecent();if(!best)return null;
+  var est=Math.round(best.hr),cur=lthrCurrent(),kind=null;
+  if(est<120||est>210)return null;
+  if(!cur)kind='new';
+  else if(est>=cur+3)kind='up';
+  else if(est<=cur-4){
+    var since=addDaysISO(todayISO(),-LTHR_LOOKBACK);
+    if(lthrEfforts().filter(function(e){return e.hint&&e.date>=since;}).length>=2)kind='down';
+  }
+  if(!kind)return null;
+  var d=DB.lthrDismissed;
+  if(d&&d.id===best.id&&d.est===est)return null;
+  return{kind:kind,est:est,cur:cur,eff:best};
+}
+function lthrEffortLink(e){
+  var nm=e.name?'“'+escHtml(e.name)+'”':'your run';
+  return'<a href="https://www.strava.com/activities/'+encodeURIComponent(e.id)+'" target="_blank" rel="noopener" style="color:var(--pink)">'+nm+'</a> on '+escHtml(fmtDateShort(e.date));
+}
+function lthrAlertHtml(inCard){
+  var s=lthrSuggestion();if(!s)return'';
+  var msg=s.kind==='new'
+    ?'Your recent runs suggest a threshold heart rate of about <b>'+s.est+' bpm</b>, from '+lthrEffortLink(s.eff)+'. Would you like to set your heart-rate zones from it?'
+    :'It looks like your threshold heart rate may need updating based on recent data. Your estimated threshold is <b>'+s.est+' bpm</b> (currently '+s.cur+'), from '+lthrEffortLink(s.eff)+'. Would you like to update it?';
+  return'<div class="race-alert lthr-alert"><div class="race-alert-msg">'+msg+'</div><div class="race-alert-btns">'+
+    '<button class="btn btn-pink btn-sm" onclick="lthrApply('+s.est+',\''+escHtml(s.eff.id)+'\')">'+(s.kind==='new'?'Set zones':'Update')+'</button>'+
+    '<button class="btn btn-outline btn-sm" onclick="lthrDismiss('+s.est+',\''+escHtml(s.eff.id)+'\')">Dismiss</button>'+
+    (inCard?'':'<button class="btn btn-outline btn-sm" onclick="lthrShowChart()">See how</button>')+'</div></div>';
+}
+function renderLthrAlert(){
+  var el=document.getElementById('lthr-alert');if(!el)return;
+  var h=lthrAlertHtml();el.innerHTML=h;el.style.display=h?'':'none';
+}
+function lthrLog(v,src,id){
+  if(!Array.isArray(DB.lthrHist))DB.lthrHist=[];
+  var last=DB.lthrHist[DB.lthrHist.length-1];
+  if(last&&last.v===v)return;
+  var row={d:todayISO(),v:v,src:src};if(id)row.id=id;
+  if(last&&last.d===row.d)DB.lthrHist.pop();
+  DB.lthrHist.push(row);
+}
+function lthrApply(est,id){
+  var z=DB.hrZones&&Array.isArray(DB.hrZones.tops)?DB.hrZones:null;
+  var names=z&&z.names&&z.names.length===5&&z.names.some(function(x){return x;})?z.names.slice():HR_LTHR_NAMES.slice();
+  if(z&&z.lthr&&!(DB.lthrHist&&DB.lthrHist.length))lthrLog(+z.lthr,'manual');
+  DB.hrZones={tops:hrZonesFromLthr(est),names:names,maxHr:z?z.maxHr||'':'',lthr:est};
+  lthrLog(est,'auto',id);
+  DB.lthrDismissed=null;
+  save();renderAll();
+  if(document.getElementById('page-stats')&&document.getElementById('page-stats').classList.contains('active'))renderStats();
+  showStravaToast('Threshold set to '+est+' bpm. Your heart-rate zones are updated.');
+}
+function lthrDismiss(est,id){DB.lthrDismissed={est:est,id:id,on:todayISO()};save();renderLthrAlert();if(document.getElementById('page-stats')&&document.getElementById('page-stats').classList.contains('active'))renderStats();}
+function lthrShowChart(){
+  statsTab='primary';statsRange='12w';statsPicked=null;
+  if(typeof showPage==='function')showPage('stats');
+  renderStats();
+  setTimeout(function(){var c=document.getElementById('st-lthr');if(c)c.scrollIntoView({behavior:'smooth',block:'start'});},80);
+}
+
+// Threshold over the last year: the LTHR you had set (step line) and each
+// hard effort's estimate (dots, linked to the run on Strava).
+function renderLthrCard(){
+  var effs=lthrEfforts().filter(function(e){return e.hard;});
+  var cur=lthrCurrent(),hist=Array.isArray(DB.lthrHist)?DB.lthrHist.slice():[];
+  var today=todayISO(),from=addDaysISO(today,-365);
+  var shown=effs.filter(function(e){return e.date>=from;});
+  var h='<div class="card st-card" id="st-lthr"><div class="card-header"><div class="card-title">Threshold heart rate</div><span class="card-link" onclick="openHrZonesModal()">Edit</span></div>';
+  var todo=lthrBackfillTodo().length;
+  var note='<div class="st-note" style="margin-top:8px">Estimated from runs where you held a hard, steady effort for 30 minutes or more: the average heart rate over its last 20 minutes. '+
+    'Hot days (device '+LTHR_HOT_C+'°C+), races over '+LTHR_MAX_RACE+' minutes and spiky wrist readings are skipped. Your zones only change when you say so.'+
+    (todo?' '+todo+' older run'+(todo===1?' is':'s are')+' still to check; they load a few at a time after each sync.':'')+'</div>';
+  if(!shown.length&&!cur){
+    return h+'<div class="empty-state" style="padding:18px 10px">No hard efforts found yet. A tempo run, long climb or race of 30+ minutes will give an estimate.</div>'+note+'</div>';
+  }
+  var alert=lthrAlertHtml(true);
+  if(alert)h+='<div style="margin-bottom:10px">'+alert+'</div>';
+  var best=lthrBestRecent();
+  h+='<div class="st-kpis"><div class="st-kpi"><div class="l">Your threshold</div><div class="v">'+(cur?cur+' bpm':'Not set')+'</div></div>'+
+    '<div class="st-kpi"><div class="l">Best in last '+LTHR_LOOKBACK+' days</div><div class="v">'+(best?Math.round(best.hr)+' bpm':'–')+'</div></div></div>';
+
+  // Step line of the set LTHR: from the log, or a flat line at today's value.
+  if(!hist.length&&cur)hist=[{d:from,v:cur}];
+  var steps=[],startV=null;
+  hist.forEach(function(r){if(r.d<=from)startV=r.v;else steps.push(r);});
+  var vals=shown.map(function(e){return e.hr;}).concat(hist.filter(function(r){return r.d>=from||r.v===startV;}).map(function(r){return r.v;}));
+  if(cur)vals.push(cur);
+  var lo=Math.floor((Math.min.apply(null,vals)-3)/5)*5,hi=Math.ceil((Math.max.apply(null,vals)+3)/5)*5;
+  if(hi-lo<15){hi+=5;lo-=5;}
+  var Wd=340,Ht=150,L=30,R=8,T=8,Bt=20,pw=Wd-L-R,ph=Ht-T-Bt;
+  var t0=parseLocalDate(from).getTime(),t1=parseLocalDate(today).getTime();
+  var X=function(iso){return L+(parseLocalDate(iso).getTime()-t0)/(t1-t0)*pw;};
+  var Y=function(v){return T+(hi-v)/(hi-lo)*ph;};
+  var svg='<svg viewBox="0 0 '+Wd+' '+Ht+'" style="width:100%;height:auto;display:block" role="img" aria-label="Threshold heart rate over the last year">';
+  var step=(hi-lo)>30?10:5;
+  for(var g=lo;g<=hi;g+=step){
+    svg+='<line x1="'+L+'" x2="'+(Wd-R)+'" y1="'+Y(g)+'" y2="'+Y(g)+'" stroke="var(--border)" stroke-width="'+(g===lo?1:.5)+'"/>'+
+      '<text x="'+(L-4)+'" y="'+(Y(g)+3)+'" text-anchor="end" font-size="8" fill="var(--muted)">'+g+'</text>';
+  }
+  for(var m=0;m<12;m+=3){
+    var md=parseLocalDate(from);md.setDate(1);md.setMonth(md.getMonth()+1+m);
+    var mi=md.getFullYear()+'-'+String(md.getMonth()+1).padStart(2,'0')+'-01';
+    if(mi>today)break;
+    svg+='<text x="'+X(mi)+'" y="'+(Ht-6)+'" text-anchor="middle" font-size="8" fill="var(--muted)">'+MONTHS_SHORT[md.getMonth()]+'</text>';
+  }
+  // set LTHR
+  var pts=[],v=startV;
+  if(v!==null)pts.push([L,Y(v)]);
+  steps.forEach(function(r){var x=X(r.d);if(v!==null)pts.push([x,Y(v)]);v=r.v;pts.push([x,Y(v)]);});
+  if(v!==null)pts.push([Wd-R,Y(v)]);
+  if(pts.length>1)svg+='<polyline points="'+pts.map(function(p){return p[0].toFixed(1)+','+p[1].toFixed(1);}).join(' ')+'" fill="none" stroke="var(--pink)" stroke-width="2" stroke-linejoin="round"/>';
+  // efforts
+  shown.forEach(function(e){
+    var cx=X(e.date).toFixed(1),cy=Y(e.hr).toFixed(1);
+    svg+='<a href="https://www.strava.com/activities/'+encodeURIComponent(e.id)+'" target="_blank" rel="noopener"><title>'+escHtml((e.name||'Run')+' · '+fmtDateShort(e.date)+' · '+Math.round(e.hr)+' bpm')+'</title>'+
+      '<circle cx="'+cx+'" cy="'+cy+'" r="9" fill="transparent"/>'+
+      '<circle cx="'+cx+'" cy="'+cy+'" r="4" fill="var(--blue)" stroke="var(--surface)" stroke-width="2"/></a>';
+  });
+  svg+='</svg>';
+  h+='<div class="st-zleg" style="grid-template-columns:auto 1fr auto 1fr;margin:10px 0 4px">'+
+    '<i style="background:var(--pink);height:3px;margin-top:5px"></i><span>Your threshold</span>'+
+    '<i style="background:var(--blue);border-radius:50%"></i><span>Hard effort estimate</span></div>';
+  h+=svg;
+  if(shown.length){
+    var list=shown.slice().reverse().slice(0,5);
+    h+='<div class="st-note" style="margin-top:10px;color:var(--text)"><b>Recent hard efforts</b></div><div>'+list.map(function(e){
+      return'<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border)"><span>'+lthrEffortLink(e)+(e.race?' <span class="muted">(race)</span>':'')+'</span><b>'+Math.round(e.hr)+' bpm</b></div>';
+    }).join('')+'</div>';
+  }
+  return h+note+'</div>';
 }
 
 function openHrZonesModal(){
@@ -5813,6 +6080,7 @@ function renderHrZoneEditor(){
   el.innerHTML=
     '<label class="form-label">Threshold heart rate (LTHR)</label>'+
     '<div style="display:flex;gap:6px;margin-bottom:6px"><input class="form-input" id="hrz-lthr" type="number" inputmode="numeric" placeholder="e.g. 170" value="'+(d.lthr||'')+'"><button class="btn btn-pink btn-sm" onclick="hrZoneFill(\'lthr\')">Set zones</button></div>'+
+    lthrEditorHint()+
     '<div class="st-note" style="margin-bottom:8px">Sets five zones: Z1 under 80% of LTHR, Z2 80–88%, Z3 89–94%, Z4 95–100%, Z5 above LTHR.</div>'+
     '<details class="st-note" style="margin-bottom:12px"><summary style="cursor:pointer;color:var(--pink)">How to find your threshold HR</summary>'+
       '<div style="margin-top:6px">After a warm-up, run 30 minutes on your own as hard as you can hold it, like a race, ideally uphill. Your average heart rate for the <b>last 20 minutes</b> is your LTHR. '+
@@ -5832,6 +6100,13 @@ function renderHrZoneEditor(){
     '<div class="st-note" style="margin-bottom:10px">Treat zones as ranges, not hard limits. Heat, tiredness, stress and caffeine can shift your heart rate by several beats, so a few bpm either way doesn\'t matter.</div>'+
     '<div id="hrz-err" style="color:var(--red);font-size:11px;margin-bottom:8px"></div>'+
     '<div style="display:flex;gap:8px"><button class="btn btn-pink" style="flex:1;justify-content:center" onclick="saveHrZones()">Save zones</button><button class="btn btn-outline" onclick="closeAllModals()">Cancel</button></div>';
+}
+// Under the LTHR box: what recent runs point to, with a one-tap fill.
+function lthrEditorHint(){
+  var b=lthrBestRecent();if(!b)return'';
+  var est=Math.round(b.hr);
+  return'<div class="st-note" style="margin-bottom:8px;color:var(--text)">From your recent runs: about <b>'+est+' bpm</b> ('+lthrEffortLink(b)+'). '+
+    '<a href="#" style="color:var(--pink)" onclick="event.preventDefault();document.getElementById(\'hrz-lthr\').value='+est+';hrZoneFill(\'lthr\')">Use it</a></div>';
 }
 function hrZoneSetTop(i,v){hrZoneDraft.tops[i]=parseInt(v,10)||0;renderHrZoneEditor();}
 function hrZoneReadInputs(){
@@ -5870,8 +6145,11 @@ function saveHrZones(){
   for(var i=0;i<d.tops.length;i++){
     if(!(d.tops[i]>=40&&d.tops[i]<=240)||(i&&d.tops[i]<=d.tops[i-1])){if(err)err.textContent='Zone numbers must go up from one zone to the next.';return;}
   }
+  var prevL=lthrCurrent();
+  if(prevL&&!(DB.lthrHist&&DB.lthrHist.length))lthrLog(prevL,'manual');
   DB.hrZones={tops:d.tops.slice(),names:d.names.slice(0,d.tops.length+1).map(function(s){return String(s||'').trim();}),maxHr:d.maxHr||'',lthr:d.lthr||''};
-  save();closeAllModals();renderStats();
+  if(d.lthr&&+d.lthr!==prevL)lthrLog(+d.lthr,'manual');
+  save();closeAllModals();renderStats();renderLthrAlert();
 }
 
 // ─── Rendering ──────────────────────────────────────────────────────────────
@@ -6055,6 +6333,7 @@ function renderStats(){
 
   html+=renderStatsZones(items,shownTypes,colors,bounds,idx);
   html+=renderZoneHistory(all,ex);
+  if(statsTab!=='cross'&&!isCycling())html+=renderLthrCard();
 
   // Monthly table (year view, running tab) — the old Stats page view.
   if(statsTab==='primary'&&statsRange==='year'){
