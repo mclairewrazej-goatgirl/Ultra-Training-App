@@ -431,6 +431,20 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
 .st-tval small{font-weight:400;color:var(--muted)}
 .st-tstat{font-size:10px;text-align:right;white-space:nowrap}
 .st-tstat.ok{color:var(--green)}.st-tstat.off{color:var(--amber)}
+.st-hrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;grid-template-areas:"nm bar pc" "nm st st";gap:3px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:12px}
+.st-hrow:last-child{border-bottom:0}
+.st-hrow .nm{grid-area:nm;min-width:0}
+.st-hrow .nm small{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+.st-hrow .muted{color:var(--muted);font-size:11px}
+.st-hrow.empty{grid-template-areas:"nm bar pc"}
+.st-hrow .st-hbar3{grid-area:bar}
+.st-hrow .pc{grid-area:pc;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.st-hrow .st-tstat{grid-area:st;text-align:left}
+.st-hbar3{position:relative;display:flex;gap:1px;height:12px;border-radius:4px;overflow:visible;background:var(--surface2)}
+.st-hbar3>div{height:100%}
+.st-hbar3>div:first-child{border-radius:4px 0 0 4px}
+.st-hbar3>div:nth-last-of-type(1){border-radius:0 4px 4px 0}
+.st-hbar3>b{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--text);border-radius:1px}
 .tgt-edit-row{display:grid;grid-template-columns:12px 1fr 74px;gap:10px;align-items:center;margin-bottom:8px;font-size:12px}
 .tgt-edit-row i{width:12px;height:12px;border-radius:3px}
 .tgt-edit-row .rng{color:var(--muted);font-size:11px}
@@ -5463,6 +5477,8 @@ var statsWeek=mondayOf(todayISO());   // Monday of the week shown in Week view
 var statsCmp={kind:'week',a:null,b:null,sameDays:true};
 var statsMetric='time';   // time | dist | vert
 var statsZoneUnit='pct';  // pct | time
+var statsHistBy='week';   // week | month | year (zone targets over time)
+var statsHistMore=false;
 var statsPicked=null;     // bucket key with an open bubble
 var MONTHS_SHORT=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -6038,6 +6054,7 @@ function renderStats(){
     }).join('')+'</div>';
 
   html+=renderStatsZones(items,shownTypes,colors,bounds,idx);
+  html+=renderZoneHistory(all,ex);
 
   // Monthly table (year view, running tab) — the old Stats page view.
   if(statsTab==='primary'&&statsRange==='year'){
@@ -6310,6 +6327,65 @@ function renderStatsCompare(cmp,all,colors,ex){
       '<div class="st-note" style="margin-top:8px">'+(tg.isDefault?'Targets are the default Pyramidal split. ':'')+'Green means within '+ZONE_TARGET_SLACK+' points of the target.</div></div>';
   }
   return h;
+}
+
+// ─── Zone targets over time ─────────────────────────────────────────────────
+// Easy / moderate / hard share for each week, month or year, against the
+// targets, over all history (not just the range picked above). Follows the
+// tab and type filters.
+function setStatsHistBy(b){statsHistBy=b;statsHistMore=false;renderStats();}
+var ZB_COLORS={easy:'var(--green)',mod:'var(--amber)',hard:'var(--pink)'};
+function renderZoneHistory(all,ex){
+  var cfg=hrZoneCfg(),n=cfg.tops.length+1,estimate=DB.statsHrEstimate!==false;
+  var eh=statsEasyHard(n),tg=statsZoneTargets(n),by=statsHistBy;
+  var bandSum=function(idx,arr){return idx.reduce(function(s,i){return s+arr[i];},0);};
+  var tE=bandSum(eh.easy,tg.pcts),tM=bandSum(eh.mod,tg.pcts),tH=bandSum(eh.hard,tg.pcts);
+  var keyOf=by==='week'?function(d){return mondayOf(d);}:by==='month'?function(d){return d.slice(0,7);}:function(d){return d.slice(0,4);};
+  var per={};
+  all.forEach(function(it){
+    if(!statsInTab(it)||ex.indexOf(it.type)>-1||it.date>todayISO())return;
+    var r=statsItemZones(it,cfg,estimate);if(!r)return;
+    var k=keyOf(it.date),z=per[k]=per[k]||new Array(n).fill(0);
+    r.z.forEach(function(s,i){z[i]+=s;});
+  });
+  // Periods to list: newest first, back to the first one with heart-rate data.
+  var keys=Object.keys(per).sort();
+  var h='<div class="card st-card"><div class="card-header"><div class="card-title">On target over time</div><div class="st-seg">'+[['week','Weeks'],['month','Months'],['year','Years']].map(function(x){
+    return'<button class="'+(by===x[0]?'on':'')+'" onclick="setStatsHistBy(\''+x[0]+'\')">'+x[1]+'</button>';}).join('')+'</div></div>';
+  if(!keys.length)return h+'<div class="empty-state" style="padding:18px 10px">No heart-rate data yet.</div></div>';
+  var list=[],cur=statsCurrentKey(by),first=keys[0];
+  for(var k=cur;k>=first&&list.length<260;k=statsShiftKey(by,k,'prev'))list.push(k);
+  var limit=statsHistMore?list.length:(by==='week'?12:by==='month'?12:list.length);
+  var shown=list.slice(0,limit);
+  var hits=0,counted=0;
+  var rows=shown.map(function(k){
+    var z=per[k],name=by==='week'?statsWeekLabel(k,mondayOf(todayISO()).slice(0,4)!==k.slice(0,4)):statsPeriodName(by,k);
+    if(k===cur)name+=' <span class="muted">so far</span>';
+    if(!z)return'<div class="st-hrow empty"><span class="nm">'+name+'</span><span class="muted" style="grid-column:2/-1">No heart-rate data</span></div>';
+    var tt=z.reduce(function(a,b){return a+b;},0)||1;
+    var e=bandSum(eh.easy,z)/tt*100,m=bandSum(eh.mod,z)/tt*100,hd=bandSum(eh.hard,z)/tt*100;
+    var off=[];
+    if(Math.abs(e-tE)>ZONE_TARGET_SLACK)off.push(e>tE?'more easy':'less easy');
+    if(eh.mod.length&&Math.abs(m-tM)>ZONE_TARGET_SLACK)off.push(m>tM?'more moderate':'less moderate');
+    if(Math.abs(hd-tH)>ZONE_TARGET_SLACK)off.push(hd>tH?'more hard':'less hard');
+    counted++;if(!off.length)hits++;
+    var seg=function(v,c){return v>0?'<div style="flex:'+v+' 1 0;background:'+c+'"></div>':'';};
+    return'<div class="st-hrow"><span class="nm">'+name+'<small>'+minsToHM(tt/60)+' with HR</small></span>'+
+      '<div class="st-hbar3">'+seg(e,ZB_COLORS.easy)+seg(m,ZB_COLORS.mod)+seg(hd,ZB_COLORS.hard)+
+        '<b style="left:'+tE+'%"></b>'+(eh.mod.length?'<b style="left:'+(tE+tM)+'%"></b>':'')+'</div>'+
+      '<span class="pc">'+Math.round(e)+(eh.mod.length?' / '+Math.round(m):'')+' / '+Math.round(hd)+'</span>'+
+      '<span class="st-tstat '+(off.length?'off':'ok')+'">'+(off.length?off.join(', '):'On target')+'</span></div>';
+  }).join('');
+  var word={week:'weeks',month:'months',year:'years'}[by];
+  h+='<div class="st-note" style="margin-bottom:8px">Each bar is your '+
+    '<span style="color:'+ZB_COLORS.easy+'">easy ('+zoneSpanLabel(eh.easy)+')</span>'+(eh.mod.length?' / <span style="color:'+ZB_COLORS.mod+'">moderate ('+zoneSpanLabel(eh.mod)+')</span>':'')+
+    ' / <span style="color:'+ZB_COLORS.hard+'">hard ('+zoneSpanLabel(eh.hard)+')</span> split. The lines mark your target of '+tE+(eh.mod.length?' / '+tM:'')+' / '+tH+
+    '. On target means every part is within '+ZONE_TARGET_SLACK+' points.</div>';
+  if(counted)h+='<div class="st-kpis" style="grid-template-columns:1fr;margin:0 0 8px"><div class="st-kpi"><div class="l">On target</div><div class="v">'+hits+' of '+counted+' '+word+'<small style="font-size:11px;font-weight:400;color:var(--muted)"> shown with heart-rate data</small></div></div></div>';
+  h+='<div class="st-hist">'+rows+'</div>';
+  if(list.length>limit)h+='<button class="st-chip-link" style="margin-top:6px" onclick="statsHistMore=true;renderStats()">Show all '+list.length+' '+word+'</button>';
+  else if(statsHistMore&&by!=='year')h+='<button class="st-chip-link" style="margin-top:6px" onclick="statsHistMore=false;renderStats()">Show fewer</button>';
+  return h+'</div>';
 }
 
 function renderStatsZones(items,shownTypes,colors,bounds,idx){
