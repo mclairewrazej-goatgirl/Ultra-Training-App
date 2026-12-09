@@ -523,6 +523,42 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
   #btn-log-primary,#btn-log-primary + div,#btn-log-primary + div + button{display:none!important}
   .log-sheet .btn{width:100%;justify-content:center;padding:13px;font-size:14px;margin-bottom:8px}
 }
+/* Training coach */
+.coach-wrap{max-width:760px}
+.coach-empty{padding:18px 4px 6px}
+.coach-empty-title{font-size:15px;font-weight:700;color:var(--text);margin-bottom:6px}
+.coach-empty-sub{font-size:12px;color:var(--muted);line-height:1.55}
+.coach-msg{font-size:13px;line-height:1.55;margin:10px 0;padding:10px 13px;border-radius:12px;max-width:88%;overflow-wrap:anywhere}
+.coach-msg p{margin:0 0 6px}.coach-msg p:last-child{margin-bottom:0}
+.coach-msg ul{margin:4px 0 6px;padding-left:18px}.coach-msg li{margin:2px 0}
+.coach-msg.me{background:var(--pink3);border:1px solid rgba(233,30,140,.3);color:var(--text);margin-left:auto;border-bottom-right-radius:4px}
+.coach-msg.bot{background:var(--surface);border:1px solid var(--border);color:var(--text);border-bottom-left-radius:4px}
+.coach-typing{color:var(--muted)}
+.coach-typing span{animation:coachDot 1.2s infinite}.coach-typing span:nth-child(2){animation-delay:.2s}.coach-typing span:nth-child(3){animation-delay:.4s}
+@keyframes coachDot{0%,60%,100%{opacity:.2}30%{opacity:1}}
+.coach-looked{font-size:10px;color:var(--muted2);margin:6px 2px;letter-spacing:.2px}
+.coach-error{font-size:12px;color:var(--red);margin:10px 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.coach-card{background:var(--surface);border:1px solid var(--border2);border-radius:12px;margin:10px 0;overflow:hidden}
+.coach-card-hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 13px;background:var(--surface2);font-size:12px;font-weight:600;color:var(--text)}
+.coach-change{display:flex;gap:10px;align-items:flex-start;padding:10px 13px;border-top:1px solid var(--border)}
+.coach-change-main{flex:1;min-width:0;font-size:13px;color:var(--text)}
+.coach-change-meta{font-size:11px;color:var(--muted);margin-top:3px}
+.coach-change-why{font-size:11px;color:var(--muted2);margin-top:4px;font-style:italic}
+.coach-change-btns{display:flex;flex-direction:column;gap:5px;flex-shrink:0}
+.coach-change.is-skipped .coach-change-main,.coach-change.is-failed .coach-change-main{opacity:.55}
+.coach-tag{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:2px 6px;border-radius:4px;margin-right:7px;vertical-align:1px}
+.coach-tag.add{background:rgba(0,200,120,.15);color:var(--green)}
+.coach-tag.upd{background:rgba(0,150,255,.15);color:var(--blue)}
+.coach-tag.del{background:rgba(255,80,80,.15);color:var(--red)}
+.coach-done{font-size:11px;color:var(--green);font-weight:600;white-space:nowrap}.coach-done.muted{color:var(--muted2)}
+.coach-chips{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px}
+.coach-chip{background:var(--surface);border:1px solid var(--border2);color:var(--text);border-radius:16px;padding:6px 11px;font-size:12px;font-family:inherit;cursor:pointer}
+.coach-chip:hover{border-color:var(--pink)}.coach-chip:disabled{opacity:.5;cursor:default}
+.coach-inputbar{position:sticky;bottom:0;background:var(--bg);padding:8px 0 10px;display:flex;gap:8px;align-items:flex-end}
+.coach-inputbar textarea{flex:1;resize:none;min-height:42px;max-height:140px;font-size:14px}
+.dash-coach{display:flex;align-items:center;justify-content:space-between;gap:12px}.dash-coach .btn{white-space:nowrap;flex-shrink:0}
+.dash-coach-txt{font-size:12px;color:var(--muted);line-height:1.5}
+@media(max-width:600px){.coach-inputbar{bottom:calc(64px + env(safe-area-inset-bottom))}.coach-msg{max-width:94%}}
 </style>
 <!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
@@ -565,6 +601,9 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
   </div>
   <div class="nav-item" id="nav-library" onclick="showPage('library',this)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Workout Library
+  </div>
+  <div class="nav-item" id="nav-coach" onclick="showPage('coach',this)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Coach
   </div>
   <div class="nav-section">Tools</div>
   <div class="nav-item" id="nav-calculator" onclick="showPage('calculator',this)">
@@ -760,6 +799,10 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
     </div>
     <div>
     <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><div class="card-title">Coach</div><span class="card-link" onclick="showPage('coach',document.getElementById('nav-coach'))">Ask the coach ›</span></div>
+      <div class="dash-coach"><div class="dash-coach-txt">Weekly check-in: how last week went and what this week should look like.</div><button class="btn btn-pink btn-sm" onclick="coachStartCheckin()">Check in</button></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
       <div class="card-header"><div class="card-title">Coming Up</div><span class="card-link" onclick="showPage('calendar',document.getElementById('nav-calendar'))">Calendar ›</span></div>
       <div class="activity-list" id="coming-up"></div>
     </div>
@@ -817,6 +860,22 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
     <div class="header-btns"><span id="plans-unit"></span><button class="btn btn-outline btn-sm" onclick="openImportPlan()">Import plan</button></div>
   </div>
   <div id="plans-body"></div>
+</div>
+
+<!-- COACH -->
+<div class="page" id="page-coach">
+  <div class="page-header">
+    <div><div class="page-title">Coach</div><div class="page-sub">Ask about your training. Suggested plan changes only happen when you tap Apply.</div></div>
+    <div class="header-btns"><button class="btn btn-outline btn-sm" id="coach-new" onclick="coachNewChat()">New chat</button></div>
+  </div>
+  <div class="coach-wrap">
+    <div id="coach-body"></div>
+    <div class="coach-chips" id="coach-chips"></div>
+    <div class="coach-inputbar">
+      <textarea class="form-input" id="coach-input" rows="1" placeholder="Ask your coach…" onkeydown="coachInputKey(event)"></textarea>
+      <button class="btn btn-pink" id="coach-send" onclick="coachSendInput()">Send</button>
+    </div>
+  </div>
 </div>
 
 <!-- WORKOUT LIBRARY -->
@@ -2279,6 +2338,7 @@ function showPage(id,el){
   if(id==='stats')renderStats();
   if(id==='plans')renderPlansPage();
   if(id==='library')renderLibraryPage();
+  if(id==='coach')renderCoach();
   history.replaceState(null,'','#'+id);
   closeSidebar();
   updateTabbar(id);
@@ -2326,7 +2386,7 @@ function openLogSheet(){
 function navigateToHash(){
   if(location.hash==='#plans'||location.hash==='#library'){var h=location.hash.slice(1);showPage(h,document.getElementById('nav-'+h));return;}
   var hash=location.hash.replace('#','');
-  var valid=['dashboard','log','calendar','calculator','goals','races','nutrition','stats'];
+  var valid=['dashboard','log','calendar','calculator','goals','races','nutrition','stats','coach'];
   if(valid.indexOf(hash)!==-1){
     showPage(hash,document.getElementById('nav-'+hash));
   }
@@ -6747,6 +6807,393 @@ function readNutritionRows(){
   return out;
 }
 
+
+// ─── TRAINING COACH ─────────────────────────────────────────────────────────
+// A chat with Claude about your training. /api/coach holds the API key and the
+// coach's instructions; the tools Claude calls run here, on the same numbers the
+// Stats page shows. Plan changes come back as cards you apply with a tap.
+// The chat is kept on this device only (localStorage), not in your synced log.
+var COACH_MAX_ROUNDS=8;
+var COACH_CHECKIN='Do my weekly check-in: how did last week go, and what should this week look like?';
+var COACH_CHIPS=[
+  ['Weekly check-in',COACH_CHECKIN],
+  ['Plan my week','Plan my week for me. Use workouts from my Workout Library where they fit.'],
+  ['Workout idea…','Give me a workout idea for today: a ',true],
+  ['Am I ramping up too fast?','Am I ramping up too fast for my next race?'],
+  ['Easy vs hard balance','How has my easy / moderate / hard balance looked over the last few weeks?']
+];
+var coach={uid:null,messages:[],applied:{},pendingNotes:[],busy:false,error:''};
+
+function coachKey(){return'coachChat:'+(currentUser?currentUser.uid:'');}
+function coachLoad(){
+  var u=currentUser?currentUser.uid:'';if(coach.uid===u)return;
+  coach.uid=u;coach.messages=[];coach.applied={};coach.pendingNotes=[];coach.error='';
+  try{
+    var s=JSON.parse(localStorage.getItem(coachKey())||'null');
+    if(s&&Array.isArray(s.messages)){coach.messages=s.messages;coach.applied=s.applied||{};coach.pendingNotes=s.pendingNotes||[];}
+  }catch(e){}
+}
+function coachStore(){
+  try{localStorage.setItem(coachKey(),JSON.stringify({messages:coach.messages,applied:coach.applied,pendingNotes:coach.pendingNotes}));}catch(e){}
+}
+function coachNewChat(){
+  if(coach.busy)return;
+  if(coach.messages.length&&!confirm('Start a new chat? This one will be cleared.'))return;
+  coach.messages=[];coach.applied={};coach.pendingNotes=[];coach.error='';coachStore();renderCoach();
+}
+
+// ── Tools (run in the app) ──
+var COACH_DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function coachR1(n){return Math.round((+n||0)*10)/10;}
+function coachDateOk(s){return/^\d{4}-\d{2}-\d{2}$/.test(s||'');}
+function coachRange(from,to,maxDays){
+  if(!coachDateOk(from)||!coachDateOk(to))return{error:'Dates must be YYYY-MM-DD.'};
+  if(to<from){var x=from;from=to;to=x;}
+  var days=Math.round((parseLocalDate(to)-parseLocalDate(from))/864e5)+1;
+  if(days>maxDays)return{error:'That range is '+days+' days; ask for at most '+maxDays+' at a time.'};
+  return{from:from,to:to};
+}
+function coachWeekday(iso){return COACH_DAYS[parseLocalDate(iso).getDay()];}
+function coachZoneSetup(){
+  var cfg=hrZoneCfg(),n=cfg.tops.length+1;
+  return{cfg:cfg,n:n,tg:statsZoneTargets(n),eh:statsEasyHard(n),est:DB.statsHrEstimate!==false};
+}
+function coachBand(idx,arr){return idx.reduce(function(s,i){return s+arr[i];},0);}
+
+function coachTool(name,input){
+  input=input||{};
+  if(name==='get_athlete_profile')return coachProfile();
+  if(name==='get_weekly_summaries')return coachWeeks(input.weeks);
+  if(name==='get_activities')return coachActivities(input.from,input.to);
+  if(name==='get_planned_workouts')return coachPlans(input.from,input.to);
+  if(name==='get_workout_library')return coachLibrary(input.category);
+  if(name==='propose_plan_changes'){
+    var n=Array.isArray(input.changes)?input.changes.length:0;
+    return{shown:n,note:'The athlete now sees '+n+' suggestion card'+(n===1?'':'s')+' with Apply buttons. Nothing has changed yet; they decide. Don\'t describe the changes as made.'};
+  }
+  return{error:'Unknown tool '+name};
+}
+
+function coachProfile(){
+  var z=coachZoneSetup(),t=todayISO(),cfg=z.cfg;
+  var zones=[];for(var i=0;i<z.n;i++)zones.push({zone:'Z'+(i+1),name:(cfg.names&&cfg.names[i])||'',bpm:hrZoneRange(cfg,i),target_pct:z.tg.pcts[i]});
+  var races=(DB.races||[]).filter(function(r){return r.date&&r.date>=addDaysISO(t,-180);}).sort(function(a,b){return a.date<b.date?-1:1;}).map(function(r){
+    return{name:r.name,date:r.date,type:r.raceType||'run',distance_km:pf(r.dist)||null,vert_m:pf(r.vert)||null,goal:r.goal||null,result:r.result||null,
+      placement:r.placement||null,registered:!!r.registered,weeks_away:r.date>=t?weeksUntilRace(r):null,notes:r.notes?String(r.notes).slice(0,300):null};
+  });
+  return{
+    today:t,weekday:coachWeekday(t),
+    sport:DB.primarySport||'running',unit_preference:planUnitPref(),
+    heart_rate:{threshold_hr:cfg.lthr?+cfg.lthr:null,max_hr:cfg.maxHr?+cfg.maxHr:null,
+      zones_are_default_placeholder:!!cfg.placeholder,zones:zones,
+      bands:{easy:zoneSpanLabel(z.eh.easy),moderate:zoneSpanLabel(z.eh.mod),hard:zoneSpanLabel(z.eh.hard)},
+      target_split:z.tg.isDefault?'default pyramidal':(ZONE_TARGET_PRESETS[z.tg.preset]?ZONE_TARGET_PRESETS[z.tg.preset].name:'custom'),
+      average_hr_used_when_no_stream:z.est},
+    weekly_goals:DB.goals||{},
+    races:races,
+    imported_plans:(DB.planImports||[]).map(function(i){var r=i.raceId?findRace(i.raceId):null;return{name:i.name,start:i.startDate,end:i.endDate,volume:i.volume||'range',race:r?r.name:null};}),
+    workout_library_plans:planLibrary().length
+  };
+}
+
+function coachWeek(mon,z,all,t){
+  var sun=addDaysISO(mon,6),inW=function(d){return d>=mon&&d<=sun;};
+  var items=all.filter(function(it){return inW(it.date);});
+  var prim=items.filter(function(i){return i.group==='primary';}),cross=items.filter(function(i){return i.group==='cross';});
+  var sum=function(a,k){return a.reduce(function(s,i){return s+(+i[k]||0);},0);};
+  var zs=new Array(z.n).fill(0);
+  items.forEach(function(it){var r=statsItemZones(it,z.cfg,z.est);if(r)r.z.forEach(function(s,i){zs[i]+=s;});});
+  var zt=zs.reduce(function(a,b){return a+b;},0),pct=zt?zs.map(function(s){return s/zt*100;}):null;
+  var plans=(DB.plans||[]).filter(function(p){return inW(p.date)&&p.type!=='Rest';});
+  var cnt=function(arr){return(arr||[]).filter(function(x){return x.date&&inW(x.date);});};
+  var w={week_of:mon,
+    distance_km:coachR1(sum(prim,'dist')),time_h:coachR1(sum(prim,'dur')/60),vert_m:Math.round(sum(prim,'vert')),
+    sessions:prim.length,longest_km:coachR1(prim.reduce(function(m,i){return Math.max(m,i.dist);},0)),
+    cross_train_h:coachR1(sum(cross,'dur')/60),
+    strength_sessions:cnt(DB.strengths).length,recovery_sessions:cnt(DB.recoveries).length,
+    hr_minutes:Math.round(zt/60),
+    zone_pct:pct?pct.map(Math.round):null,
+    easy_moderate_hard_pct:pct?[coachBand(z.eh.easy,pct),coachBand(z.eh.mod,pct),coachBand(z.eh.hard,pct)].map(Math.round):null,
+    planned:plans.length,planned_done:plans.filter(function(p){return p.completed;}).length,
+    planned_missed:plans.filter(function(p){return!p.completed&&p.date<t;}).length};
+  if(t>=mon&&t<=sun)w.in_progress_through=t;
+  return w;
+}
+function coachWeeks(n){
+  n=Math.max(1,Math.min(26,parseInt(n,10)||8));
+  var z=coachZoneSetup(),t=todayISO(),mon=mondayOf(t),all=statsAllItems(),out=[];
+  for(var i=n-1;i>=0;i--)out.push(coachWeek(addDaysISO(mon,-7*i),z,all,t));
+  var tgt=[coachBand(z.eh.easy,z.tg.pcts),coachBand(z.eh.mod,z.tg.pcts),coachBand(z.eh.hard,z.tg.pcts)];
+  return{units:'km, hours, metres',zone_target_pct:z.tg.pcts,easy_moderate_hard_target_pct:tgt,weeks:out};
+}
+
+function coachActivities(from,to){
+  var rg=coachRange(from,to,120);if(rg.error)return rg;
+  var z=coachZoneSetup(),inR=function(r){return r.date&&r.date>=rg.from&&r.date<=rg.to;},out=[];
+  var plan=function(id){var p=id&&(DB.plans||[]).find(function(x){return x.id===id;});return p?(p.desc||p.type):null;};
+  var zoneMin=function(r){var res=statsItemZones({stravaId:r.stravaId?String(r.stravaId):'',hr:pf(r.hr),dur:pf(r.dur)},z.cfg,z.est);return res?res.z.map(function(s){return Math.round(s/60);}):null;};
+  var add=function(r,kind,type){
+    var o={date:r.date,weekday:coachWeekday(r.date),kind:kind,type:type,duration_min:pi(r.dur)||null};
+    if(pf(r.dist))o.distance_km=coachR1(r.dist);
+    if(pf(r.vert))o.vert_m=Math.round(pf(r.vert));
+    if(pf(r.hr))o.avg_hr=Math.round(pf(r.hr));
+    if(kind==='run'||kind==='cross'){var zm=zoneMin(r);if(zm)o.zone_min=zm;}
+    if(r.rpe)o.rpe=r.rpe;
+    var pn=plan(r.planId);if(pn)o.planned_workout=pn;
+    var notes=[r.notes,r.workoutDetails].filter(Boolean).join(' · ');if(notes)o.notes=String(notes).slice(0,300);
+    out.push(o);
+  };
+  (DB.runs||[]).filter(inR).forEach(function(r){add(r,r.bikeType?'ride':'run',r.bikeType?r.bikeType:(r.runType==='hike'?'hike':(r.runType||'easy')+' '+(r.terrain||'')).trim());});
+  (DB.crosses||[]).filter(inR).forEach(function(r){add(r,'cross',r.subtype||'Cross Train');});
+  (DB.strengths||[]).filter(inR).forEach(function(r){add(r,'strength',r.subtype||'Strength');});
+  (DB.recoveries||[]).filter(inR).forEach(function(r){add(r,'recovery',r.subtype||'Recovery');});
+  out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+  return{from:rg.from,to:rg.to,zone_names:coachZoneSetup().cfg.tops.map(function(_,i){return'Z'+(i+1);}).concat(['Z'+(z.n)]),count:out.length,activities:out.slice(0,300)};
+}
+
+function coachPlans(from,to){
+  var rg=coachRange(from,to,120);if(rg.error)return rg;
+  var t=todayISO(),imps={};(DB.planImports||[]).forEach(function(i){imps[i.id]=i.name;});
+  var out=(DB.plans||[]).filter(function(p){return p.date&&p.date>=rg.from&&p.date<=rg.to;}).sort(function(a,b){return a.date<b.date?-1:1;}).map(function(p){
+    var o={plan_id:p.id,date:p.date,weekday:coachWeekday(p.date),type:p.type,title:p.desc||'',
+      status:p.type==='Rest'?'rest':p.completed?'done':p.date<t?'missed':'upcoming'};
+    if(pf(p.dist))o.distance_km=coachR1(p.dist);if(pf(p.distMax))o.distance_km_max=coachR1(p.distMax);
+    if(pi(p.dur))o.duration_min=pi(p.dur);if(pi(p.durMax))o.duration_min_max=pi(p.durMax);
+    if(p.notes)o.notes=String(p.notes).slice(0,300);
+    if(p.importId&&imps[p.importId])o.plan=imps[p.importId];
+    return o;
+  });
+  return{from:rg.from,to:rg.to,count:out.length,workouts:out};
+}
+
+function coachLibrary(category){
+  var out=planLibrary().map(function(l){
+    var ws=[];
+    (l.workouts||[]).forEach(function(w,i){
+      if(w.type==='Rest')return;
+      var cats=libCats(w);if(category&&cats.indexOf(category)===-1)return;
+      var o={index:i,week:w.week,day:w.day,type:w.type,title:w.title,categories:cats};
+      if(w.distance)o.distance=w.distance;if(w.duration)o.duration_min=w.duration;
+      if(w.notes)o.notes=String(w.notes).slice(0,220);
+      ws.push(o);
+    });
+    return{library_id:l.id,name:l.name,total_weeks:l.totalWeeks||null,workouts:ws};
+  }).filter(function(l){return l.workouts.length;});
+  if(!out.length)return{plans:[],note:category?'No library workouts in that category.':'The Workout Library is empty.'};
+  return{plans:out};
+}
+
+// ── Talking to the coach ──
+function coachSend(text){
+  text=String(text||'').trim();if(!text||coach.busy)return;
+  coachLoad();
+  var t=todayISO(),ctx='[app] Today is '+coachWeekday(t)+' '+t+'.';
+  if(coach.pendingNotes.length)ctx+=' Since your last reply the athlete: '+coach.pendingNotes.join('; ')+'.';
+  coach.pendingNotes=[];
+  coach.messages.push({role:'user',content:[{type:'text',text:ctx},{type:'text',text:text}]});
+  coachStore();
+  var inp=document.getElementById('coach-input');if(inp)inp.value='';
+  coachRun();
+}
+function coachSendInput(){var inp=document.getElementById('coach-input');if(inp)coachSend(inp.value);}
+// A chip either sends its question, or (for "Workout idea…") starts the sentence for you to finish.
+function coachChip(i){
+  var c=COACH_CHIPS[i];if(!c)return;
+  if(!c[2]){coachSend(c[1]);return;}
+  var inp=document.getElementById('coach-input');if(!inp)return;
+  inp.value=c[1];inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}
+  inp.placeholder='e.g. nordic skate session, easy run, cross training…';
+}
+function coachInputKey(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();coachSendInput();}}
+function coachStartCheckin(){
+  showPage('coach',document.getElementById('nav-coach'));
+  coachSend(COACH_CHECKIN);
+}
+
+async function coachRun(){
+  if(coach.busy)return;
+  coach.busy=true;coach.error='';renderCoach();
+  try{
+    for(var round=0;round<COACH_MAX_ROUNDS;round++){
+      var token=await currentUser.getIdToken();
+      var resp=await fetch('/api/coach',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({messages:coach.messages})});
+      var data=await resp.json().catch(function(){return{};});
+      if(!resp.ok)throw new Error(data.error||'The coach couldn\'t answer (error '+resp.status+').');
+      if(!Array.isArray(data.content))throw new Error('The coach sent an empty reply. Please try again.');
+      coach.messages.push({role:'assistant',content:data.content});
+      coachStore();renderCoach();
+      if(data.stop_reason!=='tool_use')break;
+      var results=data.content.filter(function(b){return b.type==='tool_use';}).map(function(b){
+        var out;try{out=coachTool(b.name,b.input);}catch(e){out={error:String(e&&e.message||e)};}
+        return{type:'tool_result',tool_use_id:b.id,content:JSON.stringify(out),is_error:!!(out&&out.error)};
+      });
+      coach.messages.push({role:'user',content:results});
+      coachStore();
+    }
+  }catch(e){coach.error=e&&e.message?e.message:String(e);}
+  coach.busy=false;coachStore();renderCoach();
+}
+// After an error the chat ends on your message (or on tool results), so it can simply be sent again.
+function coachRetry(){var last=coach.messages[coach.messages.length-1];if(last&&last.role==='user')coachRun();}
+
+// ── Plan suggestions ──
+function coachFindChange(tuId,idx){
+  for(var i=0;i<coach.messages.length;i++){
+    var m=coach.messages[i];if(m.role!=='assistant'||!Array.isArray(m.content))continue;
+    for(var j=0;j<m.content.length;j++){var b=m.content[j];if(b.type==='tool_use'&&b.id===tuId&&b.input&&Array.isArray(b.input.changes))return b.input.changes[idx]||null;}
+  }
+  return null;
+}
+function coachChangeVol(c){
+  var p={dist:pf(c.distance_km),distMax:pf(c.distance_km_max),dur:pi(c.duration_min),durMax:pi(c.duration_min_max)};
+  return[planDistText(p,planUnitPref()),planDurText(p)].filter(Boolean).join(' · ');
+}
+// What a suggestion is called: its own title, else the library workout's or the planned workout's.
+function coachChangeTitle(c){
+  if(c.title)return c.title;
+  var lib=c.library_id?planLibrary().find(function(l){return l.id===c.library_id;}):null;
+  var w=lib&&c.library_index!=null?lib.workouts[c.library_index]:null;
+  if(w)return planUnitPref()==='mi'?w.title:milesToKmText(w.title)||w.type;
+  var p=c.plan_id?(DB.plans||[]).find(function(x){return x.id===c.plan_id;}):null;
+  return(p&&(p.desc||p.type))||c.type||'Workout';
+}
+function coachChangeLabel(c){
+  var p=c.plan_id?(DB.plans||[]).find(function(x){return x.id===c.plan_id;}):null;
+  var date=c.date||(p&&p.date);
+  return(c.action==='add'?'add':c.action==='delete'?'remove':'change')+' "'+coachChangeTitle(c)+'"'+(date?' on '+date:'');
+}
+function coachApplyChange(c){
+  var plans=DB.plans||(DB.plans=[]);
+  if(c.action==='delete'||c.action==='update'){
+    var p=plans.find(function(x){return x.id===c.plan_id;});
+    if(!p)return{error:'That workout is no longer on your calendar.'};
+    if(c.action==='delete'){plans.splice(plans.indexOf(p),1);return{};}
+    if(coachDateOk(c.date))p.date=c.date;
+    if(c.type)p.type=c.type;
+    if(c.title!=null&&c.title!==''){p.desc=c.title;delete p.descMi;}
+    var vol=false;
+    if(c.distance_km!=null){p.dist=Math.round(pf(c.distance_km)*100)/100;if(pf(c.distance_km_max)>pf(c.distance_km))p.distMax=Math.round(pf(c.distance_km_max)*100)/100;else delete p.distMax;delete p.distUnit;vol=true;}
+    if(c.duration_min!=null){p.dur=pi(c.duration_min);if(pi(c.duration_min_max)>pi(c.duration_min))p.durMax=pi(c.duration_min_max);else delete p.durMax;vol=true;}
+    if(vol)delete p.planRange;
+    if(c.notes!=null&&c.notes!=='')p.notes=c.notes;
+    p.coachEdited=true;
+    return{};
+  }
+  if(!coachDateOk(c.date))return{error:'This suggestion has no date.'};
+  var lib=c.library_id?planLibrary().find(function(l){return l.id===c.library_id;}):null;
+  var w=lib&&c.library_index!=null?lib.workouts[c.library_index]:null,np;
+  if(w){
+    np=libToPlan(lib,w,c.date,DB.libVolume||'mid');
+  }else{
+    np={id:uid(),date:c.date,type:c.type||'Run',desc:c.title||c.type||'Workout',dist:0,dur:0,notes:'',planned:true,completed:false};
+  }
+  // The coach's own distance or time wins over the library's (it may have scaled the workout).
+  if(c.distance_km!=null){np.dist=Math.round(pf(c.distance_km)*100)/100;if(pf(c.distance_km_max)>np.dist)np.distMax=Math.round(pf(c.distance_km_max)*100)/100;else delete np.distMax;delete np.planRange;}
+  if(c.duration_min!=null){np.dur=pi(c.duration_min);if(pi(c.duration_min_max)>np.dur)np.durMax=pi(c.duration_min_max);else delete np.durMax;delete np.planRange;}
+  if(c.notes)np.notes=c.notes+(np.notes?'\n\n'+np.notes:'');
+  np.fromCoach=true;
+  plans.push(np);
+  return{};
+}
+function coachApply(tuId,idx,quiet){
+  var c=coachFindChange(tuId,idx);if(!c)return false;
+  var st=coach.applied[tuId]||(coach.applied[tuId]={});if(st[idx])return false;
+  var label=coachChangeLabel(c),r=coachApplyChange(c);
+  if(r.error){if(!quiet)alert(r.error);st[idx]='failed';coachStore();renderCoach();return false;}
+  st[idx]='applied';coach.pendingNotes.push('applied: '+label);
+  if(!quiet){save();renderAll();coachStore();renderCoach();showStravaToast('Plan updated');}
+  return true;
+}
+function coachSkip(tuId,idx){
+  var c=coachFindChange(tuId,idx);if(!c)return;
+  var st=coach.applied[tuId]||(coach.applied[tuId]={});if(st[idx])return;
+  st[idx]='skipped';coach.pendingNotes.push('skipped: '+coachChangeLabel(c));
+  coachStore();renderCoach();
+}
+function coachApplyAll(tuId){
+  var m=coachToolInput(tuId);if(!m)return;var n=0;
+  m.changes.forEach(function(_,i){if(coachApply(tuId,i,true))n++;});
+  save();renderAll();coachStore();renderCoach();if(n)showStravaToast(n+' change'+(n===1?'':'s')+' applied');
+}
+function coachToolInput(tuId){
+  for(var i=0;i<coach.messages.length;i++){var m=coach.messages[i];if(m.role!=='assistant'||!Array.isArray(m.content))continue;
+    for(var j=0;j<m.content.length;j++){var b=m.content[j];if(b.type==='tool_use'&&b.id===tuId)return b.input;}}
+  return null;
+}
+
+// ── Rendering ──
+function coachMd(s){
+  var inline=function(x){return x.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g,'$1<i>$2</i>');};
+  var out='',list=false;
+  escHtml(s).split('\n').forEach(function(l){
+    var m=l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+    if(m){if(!list){out+='<ul>';list=true;}out+='<li>'+inline(m[1])+'</li>';return;}
+    if(list){out+='</ul>';list=false;}
+    if(l.trim())out+='<p>'+inline(l.replace(/^#+\s*/,''))+'</p>';
+  });
+  if(list)out+='</ul>';
+  return out;
+}
+var COACH_TOOL_LABELS={get_athlete_profile:'your zones and races',get_weekly_summaries:'weekly stats',get_activities:'activities',get_planned_workouts:'planned workouts',get_workout_library:'Workout Library'};
+function coachCardHtml(b){
+  var inp=b.input||{},ch=Array.isArray(inp.changes)?inp.changes:[],st=coach.applied[b.id]||{};
+  if(!ch.length)return'';
+  var pending=ch.filter(function(_,i){return!st[i];}).length;
+  var rows=ch.map(function(c,i){
+    var p=c.plan_id?(DB.plans||[]).find(function(x){return x.id===c.plan_id;}):null;
+    var lib=c.library_id?planLibrary().find(function(l){return l.id===c.library_id;}):null;
+    var date=c.date||(p&&p.date)||'';
+    var title=coachChangeTitle(c);
+    var tag=c.action==='add'?'<span class="coach-tag add">Add</span>':c.action==='delete'?'<span class="coach-tag del">Remove</span>':'<span class="coach-tag upd">Change</span>';
+    var meta=escHtml([date?fmtDateShort(date):'',c.type,coachChangeVol(c)].filter(Boolean).join(' · '));
+    if(c.action==='update'&&p&&!st[i])meta+='<br>Was: '+escHtml([p.date?fmtDateShort(p.date):'',p.desc||p.type,planDistText(p,planUnitPref()),planDurText(p)].filter(Boolean).join(' · '));
+    var s=st[i],btn=s==='applied'?'<span class="coach-done">✓ Applied</span>':s==='skipped'?'<span class="coach-done muted">Skipped</span>':s==='failed'?'<span class="coach-done muted">Couldn\'t apply</span>':
+      '<button class="btn btn-pink btn-sm" onclick="coachApply(\''+escHtml(b.id)+'\','+i+')">Apply</button><button class="btn btn-outline btn-sm" onclick="coachSkip(\''+escHtml(b.id)+'\','+i+')">Skip</button>';
+    return'<div class="coach-change'+(s?' is-'+s:'')+'"><div class="coach-change-main">'+tag+'<b>'+escHtml(title)+'</b>'+
+      '<div class="coach-change-meta">'+meta+'</div>'+
+      (lib?'<div class="coach-change-meta">From your library: '+escHtml(lib.name)+'</div>':'')+
+      (c.reason?'<div class="coach-change-why">'+escHtml(c.reason)+'</div>':'')+
+      '</div><div class="coach-change-btns">'+btn+'</div></div>';
+  }).join('');
+  return'<div class="coach-card"><div class="coach-card-hdr"><span>'+escHtml(inp.summary||'Suggested plan changes')+'</span>'+
+    (pending>1?'<button class="btn btn-outline btn-sm" onclick="coachApplyAll(\''+escHtml(b.id)+'\')">Apply all '+pending+'</button>':'')+'</div>'+rows+'</div>';
+}
+function renderCoach(){
+  var el=document.getElementById('coach-body');if(!el)return;
+  coachLoad();
+  var h='',looked=[];
+  var flushLooked=function(){if(looked.length){h+='<div class="coach-looked">Looked at '+escHtml(looked.filter(function(x,i){return looked.indexOf(x)===i;}).join(', '))+'</div>';looked=[];}};
+  coach.messages.forEach(function(m){
+    var blocks=typeof m.content==='string'?[{type:'text',text:m.content}]:(m.content||[]);
+    if(m.role==='user'){
+      var txt=blocks.filter(function(b){return b.type==='text'&&b.text.indexOf('[app] ')!==0;}).map(function(b){return b.text;}).join('\n');
+      if(txt){flushLooked();h+='<div class="coach-msg me">'+escHtml(txt).replace(/\n/g,'<br>')+'</div>';}
+      return;
+    }
+    blocks.forEach(function(b){
+      if(b.type==='text'&&b.text.trim()){flushLooked();h+='<div class="coach-msg bot">'+coachMd(b.text)+'</div>';}
+      else if(b.type==='tool_use'){
+        if(b.name==='propose_plan_changes'){flushLooked();h+=coachCardHtml(b);}
+        else if(COACH_TOOL_LABELS[b.name])looked.push(COACH_TOOL_LABELS[b.name]);
+      }
+    });
+  });
+  if(coach.busy)flushLooked();
+  if(!coach.messages.length){
+    h='<div class="coach-empty"><div class="coach-empty-title">Your training coach</div>'+
+      '<div class="coach-empty-sub">Ask about your training, run a weekly check-in, or have the coach plan your week. It reads your log, zones, races and Workout Library. Plan changes only happen when you tap Apply.</div></div>';
+  }
+  if(coach.busy)h+='<div class="coach-msg bot coach-typing">Looking at your training<span>.</span><span>.</span><span>.</span></div>';
+  if(coach.error)h+='<div class="coach-error">'+escHtml(coach.error)+(coach.messages.length&&coach.messages[coach.messages.length-1].role==='user'?' <button class="btn btn-outline btn-sm" onclick="coachRetry()">Try again</button>':'')+'</div>';
+  el.innerHTML=h;
+  var chips=document.getElementById('coach-chips');
+  if(chips)chips.innerHTML=COACH_CHIPS.map(function(c,i){return'<button class="coach-chip" onclick="coachChip('+i+')"'+(coach.busy?' disabled':'')+'>'+escHtml(c[0])+'</button>';}).join('');
+  var send=document.getElementById('coach-send');if(send)send.disabled=coach.busy;
+  var nb=document.getElementById('coach-new');if(nb)nb.style.visibility=coach.messages.length?'visible':'hidden';
+  if(document.getElementById('page-coach').classList.contains('active')){
+    var last=el.lastElementChild;if(last&&last.scrollIntoView)last.scrollIntoView({block:'nearest'});
+  }
+}
 </script>
 </body>
 </html>
