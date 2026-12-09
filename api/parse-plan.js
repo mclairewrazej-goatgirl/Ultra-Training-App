@@ -6,8 +6,8 @@
 //   ALLOWED_EMAILS     comma-separated Google sign-in emails allowed to use this
 //   PLAN_MODEL         optional, defaults to claude-opus-5-5
 const Anthropic = require('@anthropic-ai/sdk');
+const { verifyUser } = require('./_auth');
 
-const FIREBASE_WEB_API_KEY = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyDRiIhhg7Uav6cApyUzea_u_WXSZa5fiZs';
 const MAX_PDF_BYTES = 3.2 * 1024 * 1024; // Vercel caps request bodies at 4.5 MB; base64 adds a third.
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TYPES = ['Run', 'Long Run', 'Workout', 'Cross Train', 'Strength', 'Rest', 'Race'];
@@ -82,25 +82,6 @@ Rules:
 - raceDay: the week and weekday of the goal race if the plan shows it, else null.
 - warnings: anything you could not read or had to guess, in short plain sentences (e.g. "Week 9 Thursday is cut off on page 4"). Empty list if none.`;
 
-async function verifyUser(req) {
-  const auth = req.headers.authorization || '';
-  const idToken = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  if (!idToken) return { error: 'Please sign in first.', status: 401 };
-  const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_WEB_API_KEY, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idToken }),
-  });
-  if (!r.ok) return { error: 'Your sign-in has expired. Please reload the app.', status: 401 };
-  const data = await r.json();
-  const user = data.users && data.users[0];
-  const email = user && user.email ? user.email.toLowerCase() : '';
-  const allowed = (process.env.ALLOWED_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (!allowed.length) return { error: 'Plan import isn\'t set up yet: add ALLOWED_EMAILS in Vercel.', status: 500 };
-  if (!email || !user.emailVerified || !allowed.includes(email)) return { error: 'This account can\'t import plans.', status: 403 };
-  return { email };
-}
-
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   if (!process.env.ANTHROPIC_API_KEY) {
@@ -108,7 +89,7 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const who = await verifyUser(req);
+    const who = await verifyUser(req, 'Plan import');
     if (who.error) return res.status(who.status).json({ error: who.error });
   } catch (err) {
     return res.status(502).json({ error: 'Couldn\'t check your sign-in. Please try again.' });

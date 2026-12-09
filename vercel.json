@@ -41,6 +41,9 @@
   "functions": {
     "api/parse-plan.js": {
       "maxDuration": 300
+    },
+    "api/coach.js": {
+      "maxDuration": 300
     }
   }
 }
