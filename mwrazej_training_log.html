@@ -6001,12 +6001,13 @@ function lthrEffortLink(e){
   var nm=e.name?'“'+escHtml(e.name)+'”':'your run';
   return'<a href="https://www.strava.com/activities/'+encodeURIComponent(e.id)+'" target="_blank" rel="noopener" style="color:var(--pink)">'+nm+'</a> on '+escHtml(fmtDateShort(e.date));
 }
+var LTHR_UPHILL_NOTE='Reminder: a threshold estimate is most reliable from an <b>uphill</b> effort of about 30 minutes, run on your own and close to all-out. If this run wasn\'t like that, the number may be off.';
 function lthrAlertHtml(inCard){
   var s=lthrSuggestion();if(!s)return'';
   var msg=s.kind==='new'
     ?'Your recent runs suggest a threshold heart rate of about <b>'+s.est+' bpm</b>, from '+lthrEffortLink(s.eff)+'. Would you like to set your heart-rate zones from it?'
     :'It looks like your threshold heart rate may need updating based on recent data. Your estimated threshold is <b>'+s.est+' bpm</b> (currently '+s.cur+'), from '+lthrEffortLink(s.eff)+'. Would you like to update it?';
-  return'<div class="race-alert lthr-alert"><div class="race-alert-msg">'+msg+'</div><div class="race-alert-btns">'+
+  return'<div class="race-alert lthr-alert"><div class="race-alert-msg">'+msg+'</div><div class="st-note" style="margin-top:6px">⛰️ '+LTHR_UPHILL_NOTE+'</div><div class="race-alert-btns">'+
     '<button class="btn btn-pink btn-sm" onclick="lthrApply('+s.est+',\''+escHtml(s.eff.id)+'\')">'+(s.kind==='new'?'Set zones':'Update')+'</button>'+
     '<button class="btn btn-outline btn-sm" onclick="lthrDismiss('+s.est+',\''+escHtml(s.eff.id)+'\')">Dismiss</button>'+
     (inCard?'':'<button class="btn btn-outline btn-sm" onclick="lthrShowChart()">See how</button>')+'</div></div>';
@@ -6165,7 +6166,7 @@ function renderHrZoneEditor(){
 function lthrEditorHint(){
   var b=lthrBestRecent();if(!b)return'';
   var est=Math.round(b.hr);
-  return'<div class="st-note" style="margin-bottom:8px;color:var(--text)">From your recent runs: about <b>'+est+' bpm</b> ('+lthrEffortLink(b)+'). '+
+  return'<div class="st-note" style="margin-bottom:8px;color:var(--text)">From your recent runs: about <b>'+est+' bpm</b> ('+lthrEffortLink(b)+'). Best if that was an uphill effort of about 30 minutes. '+
     '<a href="#" style="color:var(--pink)" onclick="event.preventDefault();document.getElementById(\'hrz-lthr\').value='+est+';hrZoneFill(\'lthr\')">Use it</a></div>';
 }
 function hrZoneSetTop(i,v){hrZoneDraft.tops[i]=parseInt(v,10)||0;renderHrZoneEditor();}
