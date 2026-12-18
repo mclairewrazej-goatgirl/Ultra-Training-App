@@ -135,6 +135,13 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;min
 .plan-dmeta{font-size:11px;color:var(--muted)}
 .plan-edit,.plan-add{font-size:11px;color:var(--pink);cursor:pointer;padding:4px 2px;flex-shrink:0}
 .plan-add{font-size:16px;line-height:1}
+.day-edit-opts{display:flex;flex-direction:column;gap:8px}
+.day-edit-opts .btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:11px 13px;width:100%}
+.day-edit-opts .btn span{font-size:11px;font-weight:400;color:var(--muted)}
+.day-edit-opts .day-edit-del b{color:var(--red,#ff5252)}
+.swap-list{max-height:52vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.undo-toast{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.undo-toast button{background:none;border:0;color:var(--pink);font-weight:700;font-size:12px;cursor:pointer;padding:0}
 .import-note{font-size:12px;color:var(--muted);line-height:1.5}
 .import-error{background:rgba(255,82,82,.1);border:1px solid rgba(255,82,82,.4);color:var(--text);border-radius:8px;padding:10px 12px;font-size:12px;margin-top:12px}
 .lib-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:8px;-webkit-overflow-scrolling:touch}
@@ -2628,6 +2635,7 @@ function buildPlanModal(prefill){
   </div>
   <div class="form-group"><label class="form-label">Notes</label><textarea class="form-input" id="f-plannotes" rows="2" placeholder="Additional notes for this session...">${e(prefill.notes)}</textarea></div>
   ${prefill.id?`<input type="hidden" id="f-planid" value="${e(prefill.id)}">`:''}
+  ${!prefill.id&&prefill.importId?`<input type="hidden" id="f-planimport" value="${e(prefill.importId)}">`:''}
   <div class="modal-footer">
     <button class="btn btn-outline" onclick="closeAllModals()">Cancel</button>
     <button class="btn btn-pink" onclick="savePlan()">Save Plan</button>
@@ -3134,13 +3142,13 @@ function renderPlansPage(){
       var ds=addDaysISO(mon,d);
       var day=list.filter(function(p){return p.date===ds;});
       var dname=IMPORT_DAYS[d];
-      if(!day.length){body+='<div class="plan-day empty"><span class="plan-dname">'+dname+'</span><span class="plan-dtext">Rest</span><span class="plan-add" onclick="openModal(\'plan\',{date:\''+ds+'\'})">+</span></div>';continue;}
+      if(!day.length){body+='<div class="plan-day empty"><span class="plan-dname">'+dname+'</span><span class="plan-dtext">Rest</span><span class="plan-add" onclick="openPlanSwap(\'\',\''+escHtml(imp.id)+'\',\''+ds+'\')">+</span></div>';continue;}
       day.forEach(function(p){
         var meta=[planDistText(p,unit),planDurText(p)].filter(Boolean).join(' · ');
         body+='<div class="plan-day'+(p.completed?' done':'')+(ds<today&&!p.completed?' missed':'')+'" onclick="viewPlan(\''+p.id+'\')">'+
           '<span class="plan-dname">'+dname+'</span>'+
           '<span class="plan-dtext"><span class="plan-dtitle">'+(p.completed?'✓ ':'')+escHtml((unit==='mi'&&p.descMi)||p.desc||p.type)+'</span><span class="plan-dmeta">'+escHtml(p.type)+(meta?' · '+meta:'')+'</span></span>'+
-          '<span class="plan-edit" onclick="event.stopPropagation();openEditPlan(\''+p.id+'\')">Edit</span></div>';
+          '<span class="plan-edit" onclick="event.stopPropagation();openPlanDayEdit(\''+p.id+'\')">Edit</span></div>';
       });
     }
     body+='</div>';
@@ -3174,6 +3182,121 @@ function setPlanVolume(id,vol){
 }
 
 function openPlansPage(id){if(id)plansViewId=id;showPage('plans',document.getElementById('nav-plans'));}
+
+// ─── EDIT A DAY ON THE TRAINING PLAN (edit text, swap from your workouts, delete) ───
+var planSwap={planId:'',importId:'',date:'',cat:'',q:''};
+function planDayLabel(ds){return fmtDateShort(ds);}
+function openPlanDayEdit(id){
+  var p=DB.plans.find(function(x){return x.id===id;});if(!p)return;
+  var unit=planUnitPref(),meta=[escHtml(p.type),planDistText(p,unit),planDurText(p)].filter(Boolean).join(' · ');
+  showImportModal('<div class="modal-title">Edit '+escHtml(planDayLabel(p.date))+'<button class="modal-close" onclick="closeAllModals()">×</button></div>'+
+    '<div class="lib-item" style="padding-right:13px;cursor:default;margin-bottom:14px"><div class="lib-title">'+(p.completed?'✓ ':'')+escHtml((unit==='mi'&&p.descMi)||p.desc||p.type)+'</div><div class="lib-meta">'+meta+'</div></div>'+
+    '<div class="day-edit-opts">'+
+      '<button class="btn btn-outline" onclick="closeAllModals();openEditPlan(\''+p.id+'\')"><b>Edit details</b><span>Change the text, distance, time or notes</span></button>'+
+      (p.completed?'':'<button class="btn btn-outline" onclick="openPlanSwap(\''+p.id+'\')"><b>Swap for another workout</b><span>Pick one from your workout library</span></button>')+
+      '<button class="btn btn-outline day-edit-del" onclick="deletePlanDay(\''+p.id+'\')"><b>Delete workout</b><span>Make it a rest day</span></button>'+
+    '</div>'+
+    (p.completed?'<div class="import-note" style="margin-top:8px">This one is done, so it can\'t be swapped.</div>':''));
+}
+function deletePlanDay(id){
+  var i=DB.plans.findIndex(function(x){return x.id===id;});if(i<0)return;
+  var p=DB.plans[i];
+  if(p.completed&&!confirm('This workout is marked done. Delete it anyway?'))return;
+  DB.plans.splice(i,1);save();closeAllModals();renderAll();
+  showUndoToast('Workout deleted',function(){DB.plans.splice(Math.min(i,DB.plans.length),0,p);save();renderAll();});
+}
+// Everything you could swap in: each distinct workout from your library, then ones you planned by hand.
+function swapCandidates(){
+  migrateImportsToLibrary();
+  var out=[],seen={};
+  planLibrary().forEach(function(l){
+    l.workouts.forEach(function(w,i){
+      if(w.type==='Rest')return;
+      var k=l.id+'|'+w.type+'|'+(w.title||'').toLowerCase()+'|'+JSON.stringify(w.distance||'')+'|'+JSON.stringify(w.duration||'');
+      if(seen[k]){seen[k].weeks.push(w.week);return;}
+      seen[k]={kind:'lib',lib:l,w:w,idx:i,weeks:[w.week],cats:libCats(w),from:l.name};out.push(seen[k]);
+    });
+  });
+  DB.plans.forEach(function(p){
+    if(p.importId||p.libId||p.type==='Rest'||!(p.desc||'').trim())return;
+    var k='own|'+p.type+'|'+p.desc.toLowerCase()+'|'+pf(p.dist)+'|'+pi(p.dur);
+    if(seen[k])return;
+    seen[k]={kind:'own',p:p,cats:libCats({type:p.type,title:p.desc}),from:'Planned by you'};out.push(seen[k]);
+  });
+  return out;
+}
+function swapText(c){return c.kind==='lib'?(c.w.title||'')+' '+(c.w.notes||'')+' '+c.w.type+' '+c.from:(c.p.desc||'')+' '+(c.p.notes||'')+' '+c.p.type+' '+c.from;}
+function openPlanSwap(planId,importId,date){
+  var p=planId?DB.plans.find(function(x){return x.id===planId;}):null;
+  planSwap={planId:planId||'',importId:p?p.importId||'':importId||'',date:p?p.date:date,cat:'',q:''};
+  var unit=planUnitPref();
+  var cur=p?'<div class="plan-meta" style="margin-bottom:10px">Replacing: '+escHtml((unit==='mi'&&p.descMi)||p.desc||p.type)+'</div>':'';
+  showImportModal('<div class="modal-title">'+(p?'Swap workout':'Add a workout')+' · '+escHtml(planDayLabel(planSwap.date))+'<button class="modal-close" onclick="closeAllModals()">×</button></div>'+cur+
+    '<input class="form-input" id="swap-q" placeholder="Search your workouts (e.g. strides, hills)" style="margin-bottom:10px" oninput="planSwap.q=this.value;renderSwapList()">'+
+    '<div id="swap-chips"></div><div id="swap-list" class="swap-list"></div>'+
+    '<div class="modal-footer">'+(p?'<button class="btn btn-outline" onclick="openPlanDayEdit(\''+p.id+'\')">Back</button>':'<button class="btn btn-outline" onclick="closeAllModals()">Cancel</button><button class="btn btn-outline" onclick="closeAllModals();openModal(\'plan\',{date:\''+planSwap.date+'\',importId:\''+escHtml(planSwap.importId)+'\'})">Write my own</button>')+'</div>',true);
+  window._swapList=swapCandidates();
+  renderSwapList();
+}
+function renderSwapList(){
+  var box=document.getElementById('swap-list'),chipBox=document.getElementById('swap-chips');if(!box)return;
+  var all=window._swapList||[],unit=planUnitPref(),q=planSwap.q.trim().toLowerCase();
+  var counts={};all.forEach(function(c){c.cats.forEach(function(k){counts[k]=(counts[k]||0)+1;});});
+  chipBox.innerHTML='<div class="lib-chips"><span class="lib-chip'+(planSwap.cat?'':' active')+'" onclick="planSwap.cat=\'\';renderSwapList()">All</span>'+LIB_CATS.filter(function(c){return counts[c[0]];}).map(function(c){return'<span class="lib-chip'+(planSwap.cat===c[0]?' active':'')+'" onclick="planSwap.cat=\''+c[0]+'\';renderSwapList()">'+c[1]+' <b>'+counts[c[0]]+'</b></span>';}).join('')+'</div>';
+  var list=all.map(function(c,i){return{c:c,i:i};}).filter(function(x){
+    if(planSwap.cat&&x.c.cats.indexOf(planSwap.cat)<0)return false;
+    return!q||swapText(x.c).toLowerCase().indexOf(q)>=0;
+  });
+  if(!all.length){box.innerHTML='<div class="plans-empty" style="padding:24px">No saved workouts yet.<br><span style="font-size:12px">Workouts from plans you import show up here.</span></div>';return;}
+  if(!list.length){box.innerHTML='<div class="plans-empty" style="padding:24px">No workouts match.</div>';return;}
+  box.innerHTML=list.map(function(x){
+    var c=x.c,title,meta,from;
+    if(c.kind==='lib'){
+      var R=libWorkoutRange(c.w);
+      title=unit==='mi'||R.unit!=='mi'?c.w.title:milesToKmText(c.w.title);
+      meta=[escHtml(c.w.type),planDistText(R,unit),planDurText(R)].filter(Boolean).join(' · ');
+      from=c.from+' · '+(c.weeks.length>1?'weeks '+c.weeks.join(', '):'week '+c.weeks[0]+' '+(c.w.day||''));
+      title=title||c.w.type;
+    }else{
+      title=(unit==='mi'&&c.p.descMi)||c.p.desc;
+      meta=[escHtml(c.p.type),planDistText(c.p,unit),planDurText(c.p)].filter(Boolean).join(' · ');
+      from=c.from;
+    }
+    return'<div class="lib-item" onclick="applyPlanSwap('+x.i+')"><div class="lib-title">'+escHtml(title)+'</div><div class="lib-meta">'+meta+'</div><div class="lib-from">'+escHtml(from)+'</div><span class="lib-add">'+(planSwap.planId?'Use':'+ Add')+'</span></div>';
+  }).join('');
+}
+var SWAP_FIELDS=['type','desc','descMi','dist','distMax','dur','durMax','distUnit','planRange','notes','libId'];
+function applyPlanSwap(i){
+  var c=(window._swapList||[])[i];if(!c)return;
+  var imp=(DB.planImports||[]).find(function(x){return x.id===planSwap.importId;});
+  var vol=imp&&imp.volume||'range',np;
+  if(c.kind==='lib')np=libToPlan(c.lib,c.w,planSwap.date,vol);
+  else{np={};SWAP_FIELDS.forEach(function(k){if(c.p[k]!==undefined)np[k]=JSON.parse(JSON.stringify(c.p[k]));});}
+  var old=planSwap.planId?DB.plans.find(function(x){return x.id===planSwap.planId;}):null;
+  if(old){
+    var before=JSON.parse(JSON.stringify(old));
+    SWAP_FIELDS.forEach(function(k){if(np[k]===undefined||np[k]==='')delete old[k];else old[k]=np[k];});
+    save();closeAllModals();renderAll();
+    showUndoToast('Swapped to '+(old.desc||old.type),function(){var j=DB.plans.findIndex(function(x){return x.id===before.id;});if(j>=0)DB.plans[j]=before;save();renderAll();});
+  }else{
+    var add={id:uid(),date:planSwap.date,planned:true,completed:false};
+    SWAP_FIELDS.forEach(function(k){if(np[k]!==undefined&&np[k]!=='')add[k]=np[k];});
+    if(planSwap.importId)add.importId=planSwap.importId;
+    DB.plans.push(add);save();closeAllModals();renderAll();
+    showUndoToast('Added '+(add.desc||add.type),function(){DB.plans=DB.plans.filter(function(x){return x.id!==add.id;});save();renderAll();});
+  }
+}
+function showUndoToast(msg,undo){
+  document.querySelectorAll('.undo-toast').forEach(function(t){t.remove();});
+  var t=document.createElement('div');
+  t.className='celebrate-toast undo-toast';
+  var span=document.createElement('span');span.textContent=msg;
+  var b=document.createElement('button');b.textContent='Undo';
+  b.onclick=function(){t.remove();undo();};
+  t.appendChild(span);t.appendChild(b);
+  document.body.appendChild(t);
+  setTimeout(function(){t.remove();},6000);
+}
 
 // ─── WORKOUT LIBRARY (every plan you've read, kept so it can be reused for free) ───
 var libFilter={plan:'',cat:'',q:''};
@@ -3561,6 +3684,7 @@ function savePlan(){
     notes:document.getElementById('f-plannotes')?.value||''
   });
   if(existing&&existing.desc!==obj.desc)delete obj.descMi;
+  var impIn=document.getElementById('f-planimport');if(!existing&&impIn&&impIn.value)obj.importId=impIn.value;
   // Distances are stored in km; a workout entered in miles remembers that for display.
   var unit=document.getElementById('f-planunit')?.value||'km';
   var toKmIn=function(v){v=pf(v);return v?(unit==='mi'?Math.round(v*MI_KM*100)/100:v):0;};
