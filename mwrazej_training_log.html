@@ -2769,6 +2769,11 @@ function importWeek1Monday(st){
     var raceRow=st.rows.find(function(r){return r.isRace;});
     var raceWeek=rd&&rd.week?rd.week:raceRow?raceRow.week:Math.max.apply(null,st.rows.map(function(r){return r.week;}).concat([+st.raw.totalWeeks||1]));
     base=addDaysISO(mondayOf(race.date),-(raceWeek-1)*7);
+  }else if(st.anchor==='plan'){
+    // Finish the Sunday before the next plan's first week, so the two run back to back.
+    var nx=planSpans().find(function(x){return x.imp.id===st.planId;});
+    if(!nx)return'';
+    base=addDaysISO(nx.weekStart,-importPlanWeeks(st)*7);
   }else{
     if(!st.startDate)return'';
     // The start date is when your first week (which may be partway in) begins.
@@ -2777,6 +2782,32 @@ function importWeek1Monday(st){
   return addDaysISO(base,(st.offsetWeeks||0)*7);
 }
 function importRowDate(st,r,w1){return r.dateOverride||(w1?addDaysISO(w1,(r.week-1)*7+IMPORT_DAYS.indexOf(r.day)):'');}
+
+// Plans already on the calendar, with the dates of the workouts they still have there.
+// A plan "starts" on the Monday of its first week, so a plan before it can stop the Sunday before.
+function planSpans(excludeId){
+  return (DB.planImports||[]).map(function(imp){
+    if(imp.id===excludeId)return null;
+    var ds=DB.plans.filter(function(p){return p.importId===imp.id;}).map(function(p){return p.date;}).filter(Boolean).sort();
+    return ds.length?{imp:imp,start:ds[0],end:ds[ds.length-1],weekStart:mondayOf(ds[0])}:null;
+  }).filter(Boolean).sort(function(a,b){return a.weekStart.localeCompare(b.weekStart);});
+}
+function upcomingPlanSpans(){var m=mondayOf(todayISO());return planSpans().filter(function(x){return x.weekStart>m;});}
+// How this plan meets the plans around it: the next plan it should stop at, and earlier plans
+// still running when it starts (which can be ended so the two don't double up).
+function importChain(st,w1){
+  var out={next:null,prev:[],startMon:'',cut:0,prevCount:0};
+  if(!w1)return out;
+  var startMon=addDaysISO(w1,((st.startWeek||1)-1)*7),from=startMon>todayISO()?startMon:todayISO();
+  out.startMon=startMon;
+  var spans=planSpans();
+  out.next=spans.find(function(x){return x.weekStart>startMon;})||null;
+  out.prev=spans.filter(function(x){return x.weekStart<startMon&&x.end>=from;}).map(function(x){
+    x.trim=DB.plans.filter(function(p){return p.importId===x.imp.id&&!p.completed&&p.date>=from;}).length;x.from=from;return x;
+  }).filter(function(x){return x.trim;});
+  out.prevCount=out.prev.reduce(function(s,x){return s+x.trim;},0);
+  return out;
+}
 
 function saveImportDraft(){
   if(!planImport||!planImport.raw)return;
@@ -2802,6 +2833,7 @@ function openImportPlan(){
   var races=upcomingRaces();
   var draft=loadImportDraft();
   planImport={anchor:races.length?'race':'start',raceId:races.length?races[0].id:'',startDate:addDaysISO(mondayOf(todayISO()),7),offsetWeeks:0};
+  var plans=upcomingPlanSpans();
   var raceOpts=races.map(function(r){return'<option value="'+escHtml(r.id)+'">'+escHtml(r.name||'Race')+' · '+fmtDateShort(r.date)+'</option>';}).join('');
   showImportModal(
     '<div class="modal-title">Import a training plan<button class="modal-close" onclick="closeAllModals()">×</button></div>'+
@@ -2815,9 +2847,13 @@ function openImportPlan(){
     '<div class="form-group"><label class="form-label">Line the plan up with</label>'+
       '<select class="form-input" id="imp-anchor" onchange="onImportAnchorChange()">'+
         (races.length?'<option value="race">My race (count back from race day)</option>':'')+
-        '<option value="start">A start date</option></select></div>'+
+        '<option value="start"'+(races.length?'':' selected')+'>A start date</option>'+
+        (plans.length?'<option value="plan">Another plan (finish right before it starts)</option>':'')+'</select></div>'+
     (races.length?'<div class="form-group" id="imp-race-group"><label class="form-label">Race</label><select class="form-input" id="imp-race">'+raceOpts+'</select></div>':'')+
-    '<div class="form-group" id="imp-start-group" style="'+(races.length?'display:none':'')+'"><label class="form-label">Week 1 starts</label><input class="form-input" type="date" id="imp-start" value="'+planImport.startDate+'"></div>'+
+    '<div class="form-group" id="imp-start-group" style="'+(races.length?'display:none':'')+'"><label class="form-label">Start on</label><input class="form-input" type="date" id="imp-start" value="'+planImport.startDate+'">'+
+      '<div style="font-size:11px;color:var(--muted);margin-top:4px">Next you can pick which week of the plan to start at (week 1, week 3…). If another plan starts later, this one can stop when it does.</div></div>'+
+    (plans.length?'<div class="form-group" id="imp-plan-group" style="display:none"><label class="form-label">Plan to lead into</label><select class="form-input" id="imp-plan">'+
+      plans.map(function(x){return'<option value="'+escHtml(x.imp.id)+'">'+escHtml(x.imp.name)+' · starts '+fmtDateShort(x.weekStart)+'</option>';}).join('')+'</select></div>':'')+
     '<div class="import-note">Your plan is sent to Claude to be read, then you can check and edit every workout before anything is added. Miles are converted to km. Reading takes a minute or two.</div>'+
     '<div id="imp-error" class="import-error" style="display:none"></div>'+
     '<div class="modal-footer"><button class="btn btn-outline" onclick="closeAllModals()">Cancel</button><button class="btn btn-pink" id="imp-go" onclick="startPlanImport()">Read plan</button></div>'
@@ -2833,6 +2869,13 @@ function onImportAnchorChange(){
   var v=document.getElementById('imp-anchor').value;
   var rg=document.getElementById('imp-race-group');if(rg)rg.style.display=v==='race'?'':'none';
   document.getElementById('imp-start-group').style.display=v==='start'?'':'none';
+  var pg=document.getElementById('imp-plan-group');if(pg)pg.style.display=v==='plan'?'':'none';
+}
+function readImportAnchorForm(){
+  planImport.anchor=document.getElementById('imp-anchor').value;
+  planImport.raceId=(document.getElementById('imp-race')||{}).value||'';
+  planImport.planId=(document.getElementById('imp-plan')||{}).value||'';
+  planImport.startDate=document.getElementById('imp-start').value||planImport.startDate;
 }
 function showImportError(msg){
   var el=document.getElementById('imp-error');if(!el)return;
@@ -2857,9 +2900,7 @@ function startPlanImport(){
   if(file.size>IMPORT_MAX_BYTES){showImportError('That PDF is '+(file.size/1048576).toFixed(1)+' MB. Plans up to 3 MB can be imported.');return;}
   if(!navigator.onLine){showImportError('Importing a plan needs an internet connection.');return;}
   if(!currentUser){showImportError('Please sign in first.');return;}
-  planImport.anchor=document.getElementById('imp-anchor').value;
-  planImport.raceId=(document.getElementById('imp-race')||{}).value||'';
-  planImport.startDate=document.getElementById('imp-start').value;
+  readImportAnchorForm();
   if(planImport.anchor==='start'&&!planImport.startDate){showImportError('Pick a start date.');return;}
   planImport.fileName=file.name;
   var btn=document.getElementById('imp-go');btn.disabled=true;btn.textContent='Reading…';
@@ -2881,9 +2922,7 @@ function startPlanImport(){
 
 // A plan already transcribed (saved .json) goes straight to the preview: no upload, no cost.
 function importPlanJsonFile(file){
-  planImport.anchor=document.getElementById('imp-anchor').value;
-  planImport.raceId=(document.getElementById('imp-race')||{}).value||'';
-  planImport.startDate=document.getElementById('imp-start').value||planImport.startDate;
+  readImportAnchorForm();
   planImport.fileName=file.name;
   file.text().then(function(t){
     var j=JSON.parse(t);
@@ -2917,7 +2956,7 @@ function resumeImportDraft(){
 function importActiveRows(st){var k=st.startWeek||1;return st.rows.filter(function(r){return r.week>=k;});}
 // When a race is closer than the whole plan, the week to start at so it still ends on race day.
 function importFitStartWeek(st){
-  if(st.anchor!=='race')return 0;
+  if(st.anchor!=='race'&&st.anchor!=='plan')return 0;
   var w1=importWeek1Monday(st);if(!w1)return 0;
   var thisMon=mondayOf(todayISO()),n=importPlanWeeks(st);
   for(var k=1;k<=n;k++){if(addDaysISO(w1,(k-1)*7)>=thisMon)return k;}
@@ -2925,8 +2964,8 @@ function importFitStartWeek(st){
 }
 function setImportStartWeek(v){planImport.startWeek=Math.max(1,parseInt(v,10)||1);saveImportDraft();renderImportPreview();}
 function importRowsByWeek(st,w1){
-  var t=todayISO(),groups={};
-  importActiveRows(st).forEach(function(r){r._date=importRowDate(st,r,w1);r._past=!!r._date&&r._date<t;(groups[r.week]=groups[r.week]||[]).push(r);});
+  var t=todayISO(),groups={},ch=importChain(st,w1),stop=ch.next&&st.stopAtNext!==false?ch.next.weekStart:'';
+  importActiveRows(st).forEach(function(r){r._date=importRowDate(st,r,w1);r._past=!!r._date&&r._date<t;r._cut=!!stop&&!!r._date&&r._date>=stop;r._cutBy=r._cut?ch.next.imp.name:'';(groups[r.week]=groups[r.week]||[]).push(r);});
   Object.keys(groups).forEach(function(k){groups[k].sort(function(a,b){return(a._date||'').localeCompare(b._date||'')||IMPORT_DAYS.indexOf(a.day)-IMPORT_DAYS.indexOf(b.day);});});
   return groups;
 }
@@ -2938,13 +2977,16 @@ function renderImportPreview(){
   var weeks=Object.keys(groups).map(Number).sort(function(a,b){return a-b;});
   var race=st.anchor==='race'?(DB.races||[]).find(function(r){return r.id===st.raceId;}):null;
   var act=importActiveRows(st);
-  var included=act.filter(function(r){return r.include&&!(r._past&&!r.keepPast);}).length;
+  var included=act.filter(function(r){return r.include&&!r._cut&&!(r._past&&!r.keepPast);}).length;
+  var chain=importChain(st,w1),cutCount=act.filter(function(r){return r._cut&&r.include;}).length;
+  var leadInto=st.anchor==='plan'?planSpans().find(function(x){return x.imp.id===st.planId;}):null;
   var pastCount=act.filter(function(r){return r._past&&r.include;}).length;
   var restCount=act.filter(function(r){return r.type==='Rest';}).length;
   var rangeCount=act.filter(function(r){return r.distMax>r.dist||r.durMax>r.dur;}).length;
   var n=importPlanWeeks(st),races=upcomingRaces();
   var sel='<select class="form-input" style="margin:6px 0" onchange="setImportAnchor(this.value)">'+
     races.map(function(r){var w=weeksUntilRace(r);return'<option value="race:'+escHtml(r.id)+'"'+(st.anchor==='race'&&st.raceId===r.id?' selected':'')+'>'+escHtml(r.name||'Race')+' · '+fmtDateShort(r.date)+' · '+w+' wk away</option>';}).join('')+
+    upcomingPlanSpans().map(function(x){return'<option value="plan:'+escHtml(x.imp.id)+'"'+(st.anchor==='plan'&&st.planId===x.imp.id?' selected':'')+'>Finish right before '+escHtml(x.imp.name)+' · starts '+fmtDateShort(x.weekStart)+'</option>';}).join('')+
     '<option value="start"'+(st.anchor==='start'?' selected':'')+'>A start date instead</option></select>'+
     (st.anchor==='start'?'<input class="form-input" type="date" style="margin-bottom:6px" value="'+escHtml(st.startDate||'')+'" onchange="setImportStart(this.value)">':'');
   var hint='';
@@ -2953,7 +2995,18 @@ function renderImportPreview(){
     if(w===n||w===n+1)hint=escHtml(race.name||'Your race')+' is '+w+' weeks away, so this '+n+'-week plan fits'+(w===n?' starting this week.':' starting next Monday.');
     else if(w<n){var fk=importFitStartWeek(st);hint=escHtml(race.name||'Your race')+' is '+w+' weeks away and this plan is '+n+' weeks, so start at <b>week '+fk+'</b> to finish on race day.'+((st.startWeek||1)!==fk?' <span class="card-link" onclick="setImportStartWeek('+fk+')">Start at week '+fk+' ›</span>':'');}
     else hint=escHtml(race.name||'Your race')+' is '+w+' weeks away, so this '+n+'-week plan starts in '+(w-n)+' week'+(w-n===1?'':'s')+'.';
+  }else if(leadInto&&w1){
+    var fk2=importFitStartWeek(st);
+    hint='This plan ends the Sunday before '+escHtml(leadInto.imp.name)+' starts'+(fk2>1?', so start at <b>week '+fk2+'</b> to begin this week'+((st.startWeek||1)!==fk2?'. <span class="card-link" onclick="setImportStartWeek('+fk2+')">Start at week '+fk2+' ›</span>':'.'):'.');
   }
+  var chainHtml='';
+  if(chain.next&&!(leadInto&&leadInto.imp.id===chain.next.imp.id&&!cutCount&&st.stopAtNext!==false))
+    chainHtml+='<label class="checkbox-label" style="font-size:12px;margin:0 0 6px"><input type="checkbox" '+(st.stopAtNext!==false?'checked':'')+' onchange="setImportStopAtNext(this.checked)"> <span>Stop when <b>'+escHtml(chain.next.imp.name)+'</b> starts ('+fmtDateShort(chain.next.weekStart)+')'+
+      (st.stopAtNext!==false?(cutCount?' · leaves out '+cutCount+' workout'+(cutCount===1?'':'s')+' after that':' · this plan ends before then'):'')+'</span></label>';
+  chain.prev.forEach(function(x){
+    chainHtml+='<label class="checkbox-label" style="font-size:12px;margin:0 0 6px"><input type="checkbox" '+(st.trimPrev!==false?'checked':'')+' onchange="setImportTrimPrev(this.checked)"> <span>End <b>'+escHtml(x.imp.name)+'</b> when this plan starts · removes its '+x.trim+' workout'+(x.trim===1?'':'s')+' from '+fmtDateShort(x.from)+'</span></label>';
+  });
+  if(chainHtml)chainHtml='<div class="import-note" style="margin-bottom:10px"><div style="font-weight:600;margin-bottom:6px">Your other plans</div>'+chainHtml+'</div>';
   var fit=suggestRaceForPlan(st),sugg=fit&&!(st.anchor==='race'&&st.raceId===fit.id)?fit:null;
   var anchorLine='<div style="font-weight:600">Line this plan up with</div>'+sel+
     (sugg?'<div style="color:var(--amber);margin-bottom:6px">'+escHtml(sugg.name)+' is '+weeksUntilRace(sugg)+' weeks away, which matches this '+n+'-week plan. <span class="card-link" onclick="setImportAnchor(\'race:'+escHtml(sugg.id)+'\')">Use it ›</span></div>':'')+
@@ -2966,6 +3019,7 @@ function renderImportPreview(){
     '<div style="font-size:14px;font-weight:600;color:var(--text)">'+escHtml(st.raw.planName||st.fileName||'Training plan')+'</div>'+
     '<div style="font-size:12px;color:var(--muted);margin:2px 0 10px">'+weeks.length+' weeks · '+act.length+' sessions · distances converted to km</div>'+
     '<div class="import-anchor"><div style="flex:1 1 100%">'+anchorLine+'</div><span style="display:flex;gap:6px"><button class="btn btn-outline btn-sm" onclick="shiftImport(-1)">‹ Week earlier</button><button class="btn btn-outline btn-sm" onclick="shiftImport(1)">Week later ›</button></span></div>'+
+    chainHtml+
     (warn.length?'<div class="import-warn"><b>Check these against the PDF:</b><ul>'+warn.map(function(w){return'<li>'+escHtml(w)+'</li>';}).join('')+'</ul></div>':'')+
     (pastCount?'<div class="import-note" style="margin-bottom:10px">'+pastCount+' workout'+(pastCount>1?'s fall':' falls')+' before today and won\'t be added.</div>':'')+
     (rangeCount?'<div class="import-vol"><div style="font-weight:600;font-size:12px;margin-bottom:4px">Your volume</div><div class="filter-tabs" style="margin:0">'+VOLUMES.map(function(v){return'<div class="ftab'+((st.volume||'range')===v[0]?' active':'')+'" onclick="setImportVolume(\''+v[0]+'\')">'+v[1]+'</div>';}).join('')+'</div>'+
@@ -2974,7 +3028,7 @@ function renderImportPreview(){
     '<div class="import-weeks">'+weeks.map(function(wk){
       var rows=groups[wk];
       var first=rows[0]&&rows[0]._date,last=rows[rows.length-1]&&rows[rows.length-1]._date;
-      var inc=rows.filter(function(r){return r.include;}).map(function(r){return volPick(r,st.volume);});
+      var inc=rows.filter(function(r){return r.include&&!r._cut;}).map(function(r){return volPick(r,st.volume);});
       var km=inc.reduce(function(s,v){return s+(v.dist||0);},0),kmMax=inc.reduce(function(s,v){return s+(v.distMax||v.dist||0);},0);
       return'<div class="import-week"><div class="import-week-hdr">Week '+wk+(first?' · '+fmtDateShort(first)+(last&&last!==first?' – '+fmtDateShort(last):''):'')+(km?'<span>'+fmtNum(km)+(kmMax>km?'–'+fmtNum(kmMax):'')+' km</span>':'')+'</div>'+
         rows.map(function(r){return importRowHtml(r);}).join('')+'</div>';
@@ -2988,7 +3042,7 @@ function renderImportPreview(){
 }
 
 function importRowHtml(r){
-  var dim=!r.include||r._past;
+  var dim=!r.include||r._past||r._cut;
   var v=volPick(r,planImport&&planImport.volume);
   var meta=[escHtml(r.type),planDistText(v),planDurText(v)].filter(Boolean).join(' · ');
   if(r.editing){
@@ -3007,9 +3061,9 @@ function importRowHtml(r){
     '</div>';
   }
   return'<div class="import-row'+(dim?' off':'')+'">'+
-    '<input type="checkbox" '+(r.include?'checked':'')+(r._past?' disabled':'')+' onclick="event.stopPropagation()" onchange="toggleImportRow('+r.key+',this.checked)">'+
+    '<input type="checkbox" '+(r.include?'checked':'')+(r._past||r._cut?' disabled':'')+' onclick="event.stopPropagation()" onchange="toggleImportRow('+r.key+',this.checked)">'+
     '<div class="import-row-main" onclick="editImportRow('+r.key+',true)">'+
-      '<div class="import-row-top"><span class="import-day">'+(r._date?fmtDateShort(r._date):r.day)+'</span>'+(r.isRace?'<span class="import-tag">Race day</span>':'')+'</div>'+
+      '<div class="import-row-top"><span class="import-day">'+(r._date?fmtDateShort(r._date):r.day)+'</span>'+(r.isRace?'<span class="import-tag">Race day</span>':'')+(r._cut?'<span class="import-tag" style="color:var(--muted);border-color:var(--muted)">'+escHtml(r._cutBy)+' has started</span>':'')+'</div>'+
       '<div class="import-desc">'+escHtml(r.desc||r.type)+'</div>'+
       '<div class="import-meta">'+meta+'</div>'+
     '</div></div>';
@@ -3021,10 +3075,13 @@ function setImportVolume(v){planImport.volume=v;saveImportDraft();renderImportPr
 function toggleImportRest(on){planImport.showRest=on;planImport.rows.forEach(function(r){if(r.type==='Rest')r.include=on;});saveImportDraft();renderImportPreview();}
 function setImportAnchor(v){
   if(v==='start'){planImport.anchor='start';if(!planImport.startDate)planImport.startDate=addDaysISO(mondayOf(todayISO()),7);}
+  else if(v.indexOf('plan:')===0){planImport.anchor='plan';planImport.planId=v.slice(5);}
   else{planImport.anchor='race';planImport.raceId=v.slice(5);}
   planImport.offsetWeeks=0;planImport.startWeek=importFitStartWeek(planImport)||1;saveImportDraft();renderImportPreview();
 }
 function setImportStart(v){planImport.startDate=v;planImport.offsetWeeks=0;saveImportDraft();renderImportPreview();}
+function setImportStopAtNext(on){planImport.stopAtNext=on;saveImportDraft();renderImportPreview();}
+function setImportTrimPrev(on){planImport.trimPrev=on;saveImportDraft();renderImportPreview();}
 function shiftImport(n){planImport.offsetWeeks=(planImport.offsetWeeks||0)+n;saveImportDraft();renderImportPreview();}
 function editImportRow(key,on){planImport.rows.forEach(function(r){r.editing=on&&r.key===key;});renderImportPreview();}
 function saveImportRow(key){
@@ -3044,8 +3101,16 @@ function discardImport(){if(!confirm('Discard this imported plan? Nothing has be
 function commitImport(){
   var st=planImport,w1=importWeek1Monday(st);if(!w1)return;
   var t=todayISO(),importId='imp_'+uid();
-  var rows=importActiveRows(st).filter(function(r){var d=importRowDate(st,r,w1);return r.include&&d&&d>=t;});
+  var chain=importChain(st,w1),stop=chain.next&&st.stopAtNext!==false?chain.next.weekStart:'';
+  var rows=importActiveRows(st).filter(function(r){var d=importRowDate(st,r,w1);return r.include&&d&&d>=t&&!(stop&&d>=stop);});
   if(!rows.length)return;
+  // End earlier plans that would still be running, keeping anything already done.
+  if(st.trimPrev!==false)chain.prev.forEach(function(x){
+    DB.plans=DB.plans.filter(function(p){return!(p.importId===x.imp.id&&!p.completed&&p.date>=x.from);});
+    var left=DB.plans.filter(function(p){return p.importId===x.imp.id;}).map(function(p){return p.date;}).sort();
+    if(left.length){x.imp.endDate=left[left.length-1];x.imp.count=left.length;}
+    else DB.planImports=DB.planImports.filter(function(i){return i.id!==x.imp.id;});
+  });
   var dates=[];
   rows.forEach(function(r){
     var date=importRowDate(st,r,w1);dates.push(date);
@@ -3059,7 +3124,7 @@ function commitImport(){
   });
   dates.sort();
   if(!Array.isArray(DB.planImports))DB.planImports=[];
-  DB.planImports.push({id:importId,name:st.raw.planName||st.fileName||'Training plan',fileName:st.fileName||'',raceId:st.anchor==='race'?st.raceId:'',startDate:dates[0],endDate:dates[dates.length-1],count:rows.length,volume:st.volume||'range',firstWeek:st.startWeek||1,weekStart:addDaysISO(w1,((st.startWeek||1)-1)*7),libId:st.libId||'',importedAt:Date.now()});
+  DB.planImports.push({id:importId,name:st.raw.planName||st.fileName||'Training plan',fileName:st.fileName||'',raceId:st.anchor==='race'?st.raceId:'',nextPlanId:stop?chain.next.imp.id:(st.anchor==='plan'?st.planId:''),startDate:dates[0],endDate:dates[dates.length-1],count:rows.length,volume:st.volume||'range',firstWeek:st.startWeek||1,weekStart:addDaysISO(w1,((st.startWeek||1)-1)*7),libId:st.libId||'',importedAt:Date.now()});
   save();clearImportDraft();planImport=null;closeAllModals();
   var d0=parseLocalDate(dates[0]);calYear=d0.getFullYear();calMonth=d0.getMonth();
   renderAll();
@@ -3353,9 +3418,7 @@ function libWorkoutRange(w){
 }
 function useLibraryPlan(){
   var id=(document.getElementById('imp-lib')||{}).value;var l=planLibrary().find(function(x){return x.id===id;});if(!l)return;
-  planImport.anchor=document.getElementById('imp-anchor').value;
-  planImport.raceId=(document.getElementById('imp-race')||{}).value||'';
-  planImport.startDate=document.getElementById('imp-start').value||planImport.startDate;
+  readImportAnchorForm();
   planImport.fileName=l.fileName;planImport.libId=l.id;
   planImport.raw={planName:l.name,totalWeeks:l.totalWeeks,raceDay:l.raceDay,workouts:l.workouts,warnings:[]};
   planImport.rows=buildImportRows(planImport.raw);
