@@ -224,6 +224,11 @@ select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csv
 .cal-cell{background:var(--surface);border:1px solid var(--border);border-radius:7px;min-height:80px;padding:6px;cursor:pointer;transition:.12s}
 .cal-cell:hover{border-color:var(--border2)}
 .cal-cell.today{border-color:var(--pink)}
+.cal-cell.sel{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue);background:var(--surface2)}
+.cal-day-panel{margin-top:14px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.cal-day-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cal-day-title{font-size:15px;font-weight:700;color:var(--text)}
+.cal-day-panel .day-sum{margin:-4px 0 12px}
 .cal-num{font-size:11px;color:var(--muted);margin-bottom:4px}
 .cal-num.today-num{color:var(--pink);font-weight:700}
 .cal-pip{font-size:10px;margin-top:2px;line-height:1.4;pointer-events:none}
@@ -845,11 +850,12 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
 <!-- CALENDAR -->
 <div class="page" id="page-calendar">
   <div class="page-header">
-    <div><div class="page-title">Calendar</div><div class="page-sub">Your workouts. Tap a day to see what was planned and what you did.</div></div>
+    <div><div class="page-title">Calendar</div><div class="page-sub">Your workouts. Tap a day to preview what was planned and what you did.</div></div>
     <div class="header-btns">
       <button class="btn btn-outline btn-sm" onclick="changeMonth(-1)">‹ Prev</button>
       <span id="cal-lbl" style="font-size:13px;font-weight:600;padding:0 8px;color:var(--text)"></span>
       <button class="btn btn-outline btn-sm" onclick="changeMonth(1)">Next ›</button>
+      <button class="btn btn-outline btn-sm" onclick="calGoToday()">Today</button>
       <button class="btn btn-pink btn-sm" onclick="openModal('plan')">+ Plan Workout</button>
       <button class="btn btn-outline btn-sm" onclick="openImportPlan()">Import plan</button>
       <button class="btn btn-outline btn-sm" onclick="openEventModal()">+ Event</button>
@@ -857,7 +863,7 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
   </div>
   <div id="cal-week-hdrs" class="cal-grid" style="margin-bottom:4px"></div>
   <div class="cal-grid" id="cal-body"></div>
-  <div id="plan-imports"></div>
+  <div id="cal-day" class="cal-day-panel"></div>
 </div>
 
 <!-- TRAINING PLAN -->
@@ -867,6 +873,7 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
     <div class="header-btns"><span id="plans-unit"></span><button class="btn btn-outline btn-sm" onclick="openImportPlan()">Import plan</button></div>
   </div>
   <div id="plans-body"></div>
+  <div id="plan-imports"></div>
 </div>
 
 <!-- COACH -->
@@ -1177,7 +1184,7 @@ fbAuth.onAuthStateChanged(function(user){
 });
 
 var DB={runs:[],crosses:[],strengths:[],recoveries:[],races:[],plans:[],nutrition:[],trainingPlans:[],goals:{},weeklyGoals:{},goalCelebrations:{},logName:'',theme:'dark',primarySport:'',seasonalSport:{enabled:false,startMD:'11-01',endMD:'04-30'}};
-var calYear=new Date().getFullYear(),calMonth=new Date().getMonth();
+var calYear=new Date().getFullYear(),calMonth=new Date().getMonth(),calSelected='';
 var editingId=null,editingType=null,raceFilter='upcoming',logFilter='all';
 var goalsWeekOffset=0;
 var dashWeekOffset=0;
@@ -2114,6 +2121,7 @@ function filterLog(f,el){
 }
 
 function renderCalendar(){
+  if(!calSelected)calSelected=todayISO();
   var lbl=document.getElementById('cal-lbl');
   var months=['January','February','March','April','May','June','July','August','September','October','November','December'];
   lbl.textContent=months[calMonth]+' '+calYear;
@@ -2134,7 +2142,7 @@ function renderCalendar(){
     var dayPlans=DB.plans.filter(p=>p.date===ds&&p.type!=='Rest');
     var dayRaces=DB.races.filter(r=>r.date===ds);
     var isToday=ds===todayISO();
-    var cl='cal-cell'+(isToday?' today':'');
+    var cl='cal-cell'+(isToday?' today':'')+(ds===calSelected?' sel':'');
     // Planned workouts stay in the Plan tab; the cell only gets a small status dot.
     var planDot='';
     if(dayPlans.length){
@@ -2155,9 +2163,28 @@ function renderCalendar(){
       if(r.requiresLottery&&r.lotteryDate===ds)pips+=`<div class="cal-pip" style="color:#b388ff">🎲 Lottery: ${escHtml(r.name)}</div>`;
     });
     var evPips=eventsOn(ds).map(e=>`<div class="cal-pip cal-event" style="background:${eventColor(e.category)}26;color:${eventColor(e.category)};border-left:2px solid ${eventColor(e.category)}">${escHtml(e.title||e.category)}</div>`).join('');
-    html+=`<div class="${cl}" onclick="openDayView('${ds}')"><div class="cal-num${isToday?' today-num':''}">${d}${planDot}</div>${evPips}${pips}</div>`;
+    html+=`<div class="${cl}" onclick="selectCalDay('${ds}')"><div class="cal-num${isToday?' today-num':''}">${d}${planDot}</div>${evPips}${pips}</div>`;
   }
   body.innerHTML=html;
+  renderCalDay();
+}
+
+// The calendar shows the picked day (today by default) right under the grid.
+function selectCalDay(ds){
+  calSelected=ds;
+  renderCalendar();
+  var p=document.getElementById('cal-day');
+  if(p){var r=p.getBoundingClientRect();if(r.top>window.innerHeight-80||r.top<0)p.scrollIntoView({behavior:'smooth',block:'start'});}
+}
+function calGoToday(){
+  var t=new Date();calYear=t.getFullYear();calMonth=t.getMonth();calSelected=todayISO();renderCalendar();
+}
+function renderCalDay(){
+  var el=document.getElementById('cal-day');if(!el)return;
+  var v=dayViewParts(calSelected);
+  el.innerHTML='<div class="cal-day-head"><div class="cal-day-title">'+v.title+(calSelected===todayISO()?' <span style="font-size:11px;color:var(--pink);font-weight:600;margin-left:4px">Today</span>':'')+'</div></div>'+
+    (v.summary?'<div class="day-sum">'+v.summary+'</div>':'')+
+    '<div class="day-list">'+v.rows+'</div>'+v.actions;
 }
 
 function changeMonth(dir){
@@ -5741,7 +5768,7 @@ function actTitle(r,type){
   if(type==='cross')return(r.subtype||'Cross train')+(dist>0?' '+dist.toFixed(1)+' km':'');
   return r.subtype||(type==='strength'?'Strength':'Recovery');
 }
-function openDayView(ds){
+function dayViewParts(ds){
   var rows='',today=todayISO();
   var row=function(color,label,sub,onclick,badge){return'<div class="day-item" onclick="'+onclick+'"><span class="day-dot" style="background:'+color+'"></span><div style="flex:1;min-width:0"><div class="day-item-title">'+label+'</div>'+(sub?'<div class="day-item-sub">'+sub+'</div>':'')+'</div>'+(badge||'')+'<span style="color:var(--muted2)">›</span></div>';};
   var sec=function(t){return'<div class="day-sec">'+t+'</div>';};
@@ -5791,20 +5818,24 @@ function openDayView(ds){
   }else if(acts.length)summary=acts.length+' activit'+(acts.length===1?'y':'ies')+', nothing planned';
   if(!rows)rows='<div class="empty-state" style="padding:18px">Nothing on this day yet.</div>';
   var d=parseLocalDate(ds),future=ds>todayISO();
-  closeAllModals();
-  var wrap=document.createElement('div');
-  wrap.className='modal-overlay';
-  wrap.innerHTML='<div class="modal" style="max-width:440px">'+
-    '<div class="modal-title">'+d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'<button class="modal-close" onclick="closeAllModals()">✕</button></div>'+
-    (summary?'<div class="day-sum">'+summary+'</div>':'')+
-    '<div class="day-list">'+rows+'</div>'+
-    '<div class="day-actions">'+
+  var actions='<div class="day-actions">'+
       (future?'':'<button class="btn btn-pink btn-sm" onclick="openModalForDate(\''+ds+'\',\''+(isCycling()?'run':'run')+'\')">'+(isCycling()?'+ Log Ride':'+ Log Run')+'</button>'+
       '<button class="btn btn-blue btn-sm" onclick="openModalForDate(\''+ds+'\',\'cross\')">+ Cross Train</button>'+
       '<button class="btn btn-outline btn-sm" onclick="openModalForDate(\''+ds+'\',\'other\')">+ Strength / Recovery</button>')+
       '<button class="btn btn-outline btn-sm" onclick="openModal(\'plan\',{date:\''+ds+'\'})">+ Plan Workout</button>'+
       '<button class="btn btn-outline btn-sm" onclick="openEventModal(null,\''+ds+'\')">+ Event</button>'+
-    '</div></div>';
+    '</div>';
+  return{title:d.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'}),summary:summary,rows:rows,actions:actions};
+}
+function openDayView(ds){
+  var v=dayViewParts(ds);
+  closeAllModals();
+  var wrap=document.createElement('div');
+  wrap.className='modal-overlay';
+  wrap.innerHTML='<div class="modal" style="max-width:440px">'+
+    '<div class="modal-title">'+v.title+'<button class="modal-close" onclick="closeAllModals()">✕</button></div>'+
+    (v.summary?'<div class="day-sum">'+v.summary+'</div>':'')+
+    '<div class="day-list">'+v.rows+'</div>'+v.actions+'</div>';
   wrap.addEventListener('click',function(ev){if(ev.target===wrap)closeAllModals();});
   document.getElementById('modal-container').appendChild(wrap);
 }
