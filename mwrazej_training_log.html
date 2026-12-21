@@ -241,6 +241,11 @@ select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csv
 .cal-day-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .cal-day-title{font-size:15px;font-weight:700;color:var(--text)}
 .cal-day-panel .day-sum{margin:-4px 0 12px}
+.cal-countdown{display:flex;flex-direction:column;gap:10px}
+.cal-cd-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cal-cd-head select{max-width:260px;flex:1;min-width:0}
+.cal-cd-big{font-size:26px;font-weight:800;color:var(--pink);line-height:1.1}
+.cal-cd-sub{font-size:12px;color:var(--muted)}
 .cal-num{font-size:11px;color:var(--muted);margin-bottom:4px}
 .cal-num.today-num{color:var(--pink);font-weight:700}
 .cal-pip{font-size:10px;margin-top:2px;line-height:1.4;pointer-events:none}
@@ -876,6 +881,7 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
   <div id="cal-week-hdrs" class="cal-grid" style="margin-bottom:4px"></div>
   <div class="cal-grid" id="cal-body"></div>
   <div id="cal-day" class="cal-day-panel"></div>
+  <div id="cal-countdown" class="cal-day-panel cal-countdown" style="display:none"></div>
 </div>
 
 <!-- TRAINING PLAN -->
@@ -2197,6 +2203,27 @@ function renderCalDay(){
   el.innerHTML='<div class="cal-day-head"><div class="cal-day-title">'+v.title+(calSelected===todayISO()?' <span style="font-size:11px;color:var(--pink);font-weight:600;margin-left:4px">Today</span>':'')+'</div></div>'+
     (v.summary?'<div class="day-sum">'+v.summary+'</div>':'')+
     '<div class="day-list">'+v.rows+'</div>'+v.actions;
+  renderCalCountdown();
+}
+
+// Race countdown from the picked day: pick any race still ahead of that day.
+var calCountdownRace='';
+function renderCalCountdown(){
+  var el=document.getElementById('cal-countdown');if(!el)return;
+  var from=calSelected||todayISO();
+  var races=(DB.races||[]).filter(function(r){return r.date&&r.date>=from;}).sort(function(a,b){return a.date.localeCompare(b.date);});
+  if(!races.length){el.style.display='none';el.innerHTML='';return;}
+  var race=races.find(function(r){return r.id===calCountdownRace;})||races[0];
+  var days=Math.round((parseLocalDate(race.date)-parseLocalDate(from))/86400000);
+  var w=Math.floor(days/7),d=days%7,big;
+  if(!days)big='Race day! 🏁';
+  else big=(w?w+' week'+(w===1?'':'s'):'')+(w&&d?', ':'')+(d?d+' day'+(d===1?'':'s'):'');
+  var opts=races.map(function(r){return'<option value="'+escHtml(r.id)+'"'+(r.id===race.id?' selected':'')+'>'+escHtml(r.name)+' · '+fmtDateShort(r.date)+'</option>';}).join('');
+  el.style.display='';
+  el.innerHTML='<div class="cal-cd-head"><div class="day-sec" style="margin:0">Race countdown</div>'+
+    (races.length>1?'<select class="form-input" onchange="calCountdownRace=this.value;renderCalCountdown()">'+opts+'</select>':'')+'</div>'+
+    '<div><div class="cal-cd-big">'+big+'</div>'+
+    '<div class="cal-cd-sub">'+(days?(w?days+' days · ':'')+'until ':'')+'<b style="color:var(--text)">'+escHtml(race.name)+'</b> on '+fmtDateShort(race.date)+(from===todayISO()?'':' (counting from '+fmtDateShort(from)+')')+'</div></div>';
 }
 
 function changeMonth(dir){
