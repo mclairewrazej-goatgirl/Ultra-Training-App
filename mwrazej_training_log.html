@@ -961,6 +961,7 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
   <div style="max-width:600px">
     <div class="card" style="margin-bottom:16px">
       <div class="section-title" style="margin-bottom:14px">Running Targets</div>
+      <div id="g-plan-note" style="display:none;font-size:12px;color:var(--muted);background:var(--surface2);border-radius:8px;padding:8px 10px;margin-bottom:12px;line-height:1.5"></div>
       <div class="target-toggle-row">
         <label class="checkbox-label"><input type="checkbox" id="g-run-enabled">Enable Running Targets</label>
       </div>
@@ -1462,6 +1463,7 @@ function normalizeGoalObj(raw){
   var runMetrics=raw.run?.metrics||{};
   var crossMetrics=raw.cross?.metrics||{};
   return {
+    source:raw.source==='manual'?'manual':undefined,
     run:{
       enabled:runEnabled===undefined?true:!!runEnabled,
       metrics:{
@@ -1494,11 +1496,63 @@ function ensureGoalData(){
   if(!DB.goalCelebrations)DB.goalCelebrations={};
 }
 
+// Week keys come from toISOString, which can land on Sunday east of UTC; snap to that week's Monday.
+function goalWeekMonday(weekKey){
+  var d=parseLocalDate(weekKey);
+  return d.getDay()===0?addDaysISO(weekKey,1):mondayOf(weekKey);
+}
+// The running range a training plan sets for a week: the sum of its run workouts' low and high ends
+// (the original range when a volume pick narrowed it). Time is only given when every run has one.
+var PLAN_NON_RUN=['Cross Train','Strength','Rest'];
+function planGoalForWeek(weekKey){
+  var mon=goalWeekMonday(weekKey),sun=addDaysISO(mon,6);
+  var list=(DB.plans||[]).filter(function(p){return p.date>=mon&&p.date<=sun&&PLAN_NON_RUN.indexOf(p.type)<0;});
+  if(!list.length)return null;
+  var dMin=0,dMax=0,tMin=0,tMax=0,allTime=true;
+  list.forEach(function(p){
+    var R=planRangeOf(p)||{dist:pf(p.dist),distMax:0,dur:pi(p.dur),durMax:0};
+    var a=pf(R.dist),b=Math.max(pf(R.distMax),a);
+    var c=pi(R.dur),e=Math.max(pi(R.durMax),c);
+    dMin+=a;dMax+=b;tMin+=c;tMax+=e;
+    if(!c&&!e)allTime=false;
+  });
+  if(!dMax&&!tMax)return null;
+  var r1=function(v){return Math.round(v*10)/10;};
+  return{
+    count:list.length,
+    dist:dMax?{min:r1(dMin),max:r1(dMax)}:null,
+    time:allTime&&tMax?{min:r1(tMin/60),max:r1(tMax/60)}:null
+  };
+}
+// Weeks that have goals of their own: saved weekly goals plus weeks with a training plan.
+function goalWeekKeys(){
+  var keys=Object.keys(DB.weeklyGoals||{}),seen={};
+  keys.forEach(function(k){seen[goalWeekMonday(k)]=1;});
+  (DB.plans||[]).forEach(function(p){
+    if(!p.date||PLAN_NON_RUN.indexOf(p.type)>=0)return;
+    var m=mondayOf(p.date);if(!seen[m]){seen[m]=1;keys.push(m);}
+  });
+  return keys;
+}
+function sameRange(a,b){return!!a&&!!b&&Math.abs(pf(a.min)-pf(b.min))<0.05&&Math.abs(pf(a.max)-pf(b.max))<0.05;}
+// A week's goals. A training plan's weekly range is the running goal unless the
+// running goal was changed by hand for that week (source 'manual').
 function getGoalsForWeek(weekKey){
   ensureGoalData();
   var weekGoals=DB.weeklyGoals[weekKey];
-  if(weekGoals)return weekGoals;
-  return normalizeGoalObj(DB.goals);
+  var base=weekGoals||normalizeGoalObj(DB.goals);
+  if(base.source==='manual')return base;
+  var pg=planGoalForWeek(weekKey);
+  if(!pg)return base;
+  var g=JSON.parse(JSON.stringify(base));
+  g.run.enabled=true;
+  g.run.metrics.dist=!!pg.dist;
+  g.run.metrics.time=!!pg.time;
+  if(pg.dist)g.run.dist=pg.dist;
+  if(pg.time)g.run.time=pg.time;
+  g.source='plan';
+  g.plan=pg;
+  return g;
 }
 
 function getGoalsWeekBounds(){
@@ -1655,7 +1709,7 @@ function getMonthlyTotals(){
     m.lbl=monthNames[first.getMonth()]+' '+String(first.getFullYear()).slice(-2);
     var monthGoalDist=0,monthGoalDistMin=0,monthGoalTime=0,monthGoalTimeMin=0,monthGoalVert=0,monthGoalVertMin=0;
     var crossGoalDist=0,crossGoalDistMin=0,crossGoalTime=0,crossGoalTimeMin=0,crossGoalVert=0,crossGoalVertMin=0;
-    Object.keys(DB.weeklyGoals||{}).forEach(function(weekKey){
+    goalWeekKeys().forEach(function(weekKey){
       var wkDate=parseLocalDate(weekKey);
       if(wkDate.getFullYear()===first.getFullYear()&&wkDate.getMonth()===first.getMonth()){
         var wg=getGoalsForWeek(weekKey);
@@ -2044,6 +2098,7 @@ function renderGoals(){
   setChecked('g-cross-track-time',g.cross.metrics.time);
   setChecked('g-cross-track-vert',g.cross.metrics.vert);
   setGoalInputEnabled();
+  renderGoalPlanNote(b.key,g);
   var title=document.getElementById('goals-week-title');
   if(title){
     var monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -2089,6 +2144,26 @@ function renderGoals(){
       ${isInGoal?'<div class="goal-achieved">✓ Goal achieved</div>':''}
     </div>`;
   }).join('');
+}
+function goalPlanRangeText(pg){
+  var unit=planUnitPref(),parts=[];
+  if(pg.dist){var c=function(v){return fmtNum(unit==='mi'?v/MI_KM:v);};parts.push((pg.dist.max>pg.dist.min?c(pg.dist.min)+'–'+c(pg.dist.max):c(pg.dist.max))+' '+unit);}
+  if(pg.time)parts.push((pg.time.max>pg.time.min?fmtNum(pg.time.min)+'–'+fmtNum(pg.time.max):fmtNum(pg.time.max))+' h');
+  return parts.join(' · ');
+}
+function renderGoalPlanNote(weekKey,g){
+  var el=document.getElementById('g-plan-note');if(!el)return;
+  var pg=planGoalForWeek(weekKey);
+  if(!pg){el.style.display='none';el.innerHTML='';return;}
+  el.style.display='';
+  var txt='Your training plan has '+pg.count+' run'+(pg.count===1?'':'s')+' this week: <b>'+goalPlanRangeText(pg)+'</b>.';
+  if(g.source==='manual')el.innerHTML=txt+' You set your own running goal for this week instead. <button class="btn btn-outline btn-sm" style="margin-left:6px" onclick="useGoalPlanRange()">Use plan range</button>';
+  else el.innerHTML=txt+' That range is this week\'s running goal. Change the numbers and save to set your own.';
+}
+function useGoalPlanRange(){
+  var b=getGoalsWeekBounds(),wg=DB.weeklyGoals&&DB.weeklyGoals[b.key];
+  if(wg)delete wg.source;
+  save();renderGoals();renderVolChart();
 }
 function setGoalInputEnabled(){
   var runOn=document.getElementById('g-run-enabled')?.checked;
@@ -2219,8 +2294,19 @@ function saveGoals(){
       vert:{min:document.getElementById('g-cvert-min').value,max:document.getElementById('g-cvert-max').value}
     }
   });
+  var pg=planGoalForWeek(b.key);
+  if(pg){
+    var r=obj.run;
+    var follows=r.enabled&&!!r.metrics.dist===!!pg.dist&&!!r.metrics.time===!!pg.time&&(!pg.dist||sameRange(r.dist,pg.dist))&&(!pg.time||sameRange(r.time,pg.time));
+    if(!follows)obj.source='manual';
+  }
   DB.weeklyGoals[b.key]=obj;
-  if(goalsWeekOffset===0)DB.goals=obj;
+  if(goalsWeekOffset===0){
+    var def=JSON.parse(JSON.stringify(obj));delete def.source;
+    // Keep a plan's weekly range out of the default goal used for weeks without a plan.
+    if(pg&&obj.source!=='manual')def.run=normalizeGoalObj(DB.goals).run;
+    DB.goals=def;
+  }
   if(goalsWeekOffset===0)maybeCelebrateWeeklyGoal();
   save();renderGoals();renderVolChart();alert('Goals saved for week of '+b.key+'!');
 }
@@ -7077,7 +7163,7 @@ function coachProfile(){
       bands:{easy:zoneSpanLabel(z.eh.easy),moderate:zoneSpanLabel(z.eh.mod),hard:zoneSpanLabel(z.eh.hard)},
       target_split:z.tg.isDefault?'default pyramidal':(ZONE_TARGET_PRESETS[z.tg.preset]?ZONE_TARGET_PRESETS[z.tg.preset].name:'custom'),
       average_hr_used_when_no_stream:z.est},
-    weekly_goals:DB.goals||{},
+    weekly_goals:getGoalsForWeek(getWeekKeyFromDate(todayISO())),
     races:races,
     imported_plans:(DB.planImports||[]).map(function(i){var r=i.raceId?findRace(i.raceId):null;return{name:i.name,start:i.startDate,end:i.endDate,volume:i.volume||'range',race:r?r.name:null};}),
     workout_library_plans:planLibrary().length
