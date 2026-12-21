@@ -133,6 +133,18 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;min
 .plan-dtext{flex:1;min-width:0;display:flex;flex-direction:column}
 .plan-dtitle{font-size:13px;color:var(--text);overflow-wrap:anywhere}
 .plan-dmeta{font-size:11px;color:var(--muted)}
+.plan-orig{font-size:11px;color:var(--muted2);text-decoration:line-through;overflow-wrap:anywhere}
+.plan-orig b{font-weight:600;text-decoration:none;display:inline-block;margin-right:4px;color:var(--muted2)}
+.plan-day.changed .plan-dtitle{color:var(--blue)}
+.plan-day.done.changed .plan-dtitle{color:var(--green)}
+.plan-chg{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--blue);background:var(--blue3);padding:1px 6px;border-radius:4px;margin-left:6px;vertical-align:1px;text-decoration:none}
+.plan-day.removed{cursor:default}
+.plan-day.removed .plan-dtitle{color:var(--muted2);font-size:12px}
+.plan-did{display:flex;align-items:center;gap:6px;margin-top:5px;padding:5px 8px;border-radius:6px;background:rgba(0,200,120,.1);color:var(--green);font-size:11px;cursor:pointer;width:fit-content;max-width:100%}
+.plan-did span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-check{width:22px;height:22px;border-radius:50%;background:var(--green);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.plan-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--muted);margin:-4px 0 12px}
+.plan-legend s{color:var(--muted2)}
 .plan-edit,.plan-add{font-size:11px;color:var(--pink);cursor:pointer;padding:4px 2px;flex-shrink:0}
 .plan-add{font-size:16px;line-height:1}
 .day-edit-opts{display:flex;flex-direction:column;gap:8px}
@@ -3369,6 +3381,52 @@ var plansViewId='';
 
 function planWeekStart(imp){return imp.weekStart||mondayOf(imp.startDate);}
 
+// ─── ORIGINAL VS EDITED (what the imported plan said, kept when you or the coach change a day) ───
+var PLAN_ORIG_FIELDS=['date','type','desc','descMi','dist','distMax','dur','durMax','distUnit','planRange'];
+function planSnap(p){var o={};PLAN_ORIG_FIELDS.forEach(function(k){if(p[k]!==undefined&&p[k]!=='')o[k]=JSON.parse(JSON.stringify(p[k]));});return o;}
+function planWhat(p){return[p.date||'',p.type,String(p.desc||'').trim().toLowerCase(),pf(p.dist),pf(p.distMax),pi(p.dur),pi(p.durMax)].join('|');}
+// Call with the workout as it was before a change. Keeps the plan's first version once.
+function notePlanOriginal(before,after,by){
+  if(!before||!before.importId)return;
+  var orig=before.orig||planSnap(before);
+  if(planWhat(orig)===planWhat(after)&&!before.orig)return;
+  if(planWhat(orig)===planWhat(after)){delete after.orig;delete after.editedBy;return;}
+  after.orig=orig;after.editedBy=by;
+}
+// A workout taken off an imported plan is remembered so the plan page can still show it crossed out.
+function notePlanRemoved(p,by){
+  if(!p||!p.importId)return null;
+  var imp=(DB.planImports||[]).find(function(i){return i.id===p.importId;});if(!imp)return null;
+  var o=p.orig||planSnap(p);o.date=p.date;o.removedId=p.id;o.by=by;
+  (imp.removed=imp.removed||[]).push(o);
+  return function(){imp.removed=(imp.removed||[]).filter(function(x){return x!==o;});};
+}
+// Workouts changed before this was tracked: compare with the same day in the saved plan.
+function planOrigFromLibrary(p,imp,weekNo){
+  if(p.orig||!imp.libId)return p.orig||null;
+  var l=planLibrary().find(function(x){return x.id===imp.libId;});if(!l)return null;
+  var day=IMPORT_DAYS[(parseLocalDate(p.date).getDay()+6)%7];
+  var w=l.workouts.find(function(x){return x.week===weekNo&&x.day===day&&x.type!=='Rest';});if(!w)return null;
+  var o=libToPlan(l,w,p.date,imp.volume||'range');
+  var same=(o.type===p.type||(w.type==='Race'&&p.type==='Run'))&&String(o.descMi||o.desc||'').trim().toLowerCase()===String(p.descMi||p.desc||'').trim().toLowerCase();
+  if(same)return null;
+  return planSnap(o);
+}
+// The activity that ticked off a planned workout, if one is in the log.
+function planLinkedAct(p){
+  var kinds=[['run',DB.runs],['cross',DB.crosses],['strength',DB.strengths],['recovery',DB.recoveries]];
+  var sid=p.stravaActivityId?String(p.stravaActivityId):'';
+  for(var i=0;i<kinds.length;i++){
+    var r=(kinds[i][1]||[]).find(function(a){return a.planId===p.id||(sid&&String(a.stravaId||'')===sid);});
+    if(r)return{r:r,type:kinds[i][0]};
+  }
+  return null;
+}
+function planOrigLine(o,unit,label){
+  var meta=[planDistText(o,unit),planDurText(o)].filter(Boolean).join(' · ');
+  return'<span class="plan-orig"><b>'+label+'</b>'+escHtml((unit==='mi'&&o.descMi)||o.desc||o.type)+(meta?' · '+meta:'')+'</span>';
+}
+
 function renderPlansPage(){
   var el=document.getElementById('plans-body');if(!el)return;
   var imports=Array.isArray(DB.planImports)?DB.planImports.slice().sort(function(a,b){return(b.startDate||'').localeCompare(a.startDate||'');}):[];
@@ -3388,13 +3446,17 @@ function renderPlansPage(){
   var picker=imports.length>1?'<select class="form-input" style="margin-bottom:12px" onchange="plansViewId=this.value;renderPlansPage()">'+imports.map(function(i){return'<option value="'+escHtml(i.id)+'"'+(i.id===imp.id?' selected':'')+'>'+escHtml(i.name)+' · '+fmtDateShort(i.startDate)+'</option>';}).join('')+'</select>':'';
   var mine=DB.plans.filter(function(p){return p.importId===imp.id;});
   var base=planWeekStart(imp);
+  var weekOf=function(ds){return Math.floor((parseLocalDate(ds)-parseLocalDate(base))/604800000)+1;};
   var weeks={};
-  mine.forEach(function(p){
-    var w=Math.floor((parseLocalDate(p.date)-parseLocalDate(base))/604800000)+1;
-    (weeks[w]=weeks[w]||[]).push(p);
-  });
+  mine.forEach(function(p){var w=weekOf(p.date);(weeks[w]=weeks[w]||[]).push(p);});
   var nums=Object.keys(weeks).map(Number).sort(function(a,b){return a-b;});
   var last=nums.length?nums[nums.length-1]:0;
+  // Workouts you or the coach added on top of the plan, and ones taken off it.
+  var endDs=addDaysISO(base,last*7-1);
+  var added=DB.plans.filter(function(p){return!p.importId&&p.date>=base&&p.date<=endDs;});
+  added.forEach(function(p){var w=weekOf(p.date);(weeks[w]=weeks[w]||[]).push(p);});
+  var removed=(imp.removed||[]).filter(function(o){return o.date>=base&&o.date<=endDs;});
+  var nChanged=0;
   var race=imp.raceId?(DB.races||[]).find(function(r){return r.id===imp.raceId;}):null;
   var done=mine.filter(function(p){return p.completed;}).length;
   var today=todayISO(),thisMon=mondayOf(today);
@@ -3409,6 +3471,7 @@ function renderPlansPage(){
   for(var w=1;w<=last;w++){
     var mon=addDaysISO(base,(w-1)*7);
     var list=(weeks[w]||[]).slice().sort(function(a,b){return a.date.localeCompare(b.date);});
+    var wkRemoved=removed.filter(function(o){return weekOf(o.date)===w;});
     var km=list.reduce(function(s,p){return s+pf(p.dist);},0),kmMax=list.reduce(function(s,p){return s+(pf(p.distMax)||pf(p.dist));},0);
     var tot=km?(unit==='mi'?fmtNum(km/MI_KM)+(kmMax>km?'–'+fmtNum(kmMax/MI_KM):''):fmtNum(km)+(kmMax>km?'–'+fmtNum(kmMax):''))+' '+unit:'';
     var isNow=mon===thisMon;
@@ -3416,19 +3479,40 @@ function renderPlansPage(){
     for(var d=0;d<7;d++){
       var ds=addDaysISO(mon,d);
       var day=list.filter(function(p){return p.date===ds;});
+      var gone=wkRemoved.filter(function(o){return o.date===ds;});
       var dname=IMPORT_DAYS[d];
-      if(!day.length){body+='<div class="plan-day empty"><span class="plan-dname">'+dname+'</span><span class="plan-dtext">Rest</span><span class="plan-add" onclick="openPlanSwap(\'\',\''+escHtml(imp.id)+'\',\''+ds+'\')">+</span></div>';continue;}
+      if(!day.length&&!gone.length){body+='<div class="plan-day empty"><span class="plan-dname">'+dname+'</span><span class="plan-dtext">Rest</span><span class="plan-add" onclick="openPlanSwap(\'\',\''+escHtml(imp.id)+'\',\''+ds+'\')">+</span></div>';continue;}
+      // A workout added on a day the plan's workout was taken off reads as a straight swap.
+      var pairs={};
+      day.filter(function(p){return!p.importId;}).forEach(function(p,i){if(gone[i])pairs[p.id]=gone[i];});
+      gone.filter(function(o){return!Object.keys(pairs).some(function(k){return pairs[k]===o;});}).forEach(function(o){
+        nChanged++;
+        body+='<div class="plan-day removed"><span class="plan-dname">'+dname+'</span><span class="plan-dtext">'+planOrigLine(o,unit,'Plan:')+
+          '<span class="plan-dtitle">'+(day.length?'Removed':'Rest day instead')+'<span class="plan-chg">'+(o.by==='coach'?'Coach':'You')+'</span></span></span>'+
+          (day.length?'':'<span class="plan-add" onclick="openPlanSwap(\'\',\''+escHtml(imp.id)+'\',\''+ds+'\')">+</span>')+'</div>';
+      });
       day.forEach(function(p){
         var meta=[planDistText(p,unit),planDurText(p)].filter(Boolean).join(' · ');
-        body+='<div class="plan-day'+(p.completed?' done':'')+(ds<today&&!p.completed?' missed':'')+'" onclick="viewPlan(\''+p.id+'\')">'+
+        var orig=p.importId?planOrigFromLibrary(p,imp,w+(imp.firstWeek||1)-1):pairs[p.id]||null;
+        var isAdded=!p.importId;
+        var by=isAdded?(p.fromCoach||(orig&&orig.by==='coach')?'Coach':'You'):(p.editedBy==='coach'||(!p.editedBy&&p.coachEdited)?'Coach':p.editedBy==='you'?'You':'Edited');
+        var changed=!!orig||isAdded;if(changed)nChanged++;
+        var moved=orig&&orig.date&&orig.date!==p.date?' (moved from '+IMPORT_DAYS[(parseLocalDate(orig.date).getDay()+6)%7]+')':'';
+        var link=p.completed?planLinkedAct(p):null;
+        var did=link?'<span class="plan-did" onclick="event.stopPropagation();viewAct(\''+link.r.id+'\',\''+link.type+'\')">✓ <span>'+escHtml(actTitle(link.r,link.type))+(pi(link.r.dur)?' · '+minsToHM(pi(link.r.dur)):'')+'</span> ›</span>':
+          p.completed?'<span class="plan-did" style="cursor:default">✓ <span>Done'+(pf(p.actualDist)?' · '+fmtNum(pf(p.actualDist))+' km':'')+(pi(p.actualDur)?' · '+minsToHM(pi(p.actualDur)):'')+'</span></span>':'';
+        body+='<div class="plan-day'+(p.completed?' done':'')+(changed?' changed':'')+(ds<today&&!p.completed?' missed':'')+'" onclick="viewPlan(\''+p.id+'\')">'+
           '<span class="plan-dname">'+dname+'</span>'+
-          '<span class="plan-dtext"><span class="plan-dtitle">'+(p.completed?'✓ ':'')+escHtml((unit==='mi'&&p.descMi)||p.desc||p.type)+'</span><span class="plan-dmeta">'+escHtml(p.type)+(meta?' · '+meta:'')+'</span></span>'+
+          '<span class="plan-dtext">'+(orig?planOrigLine(orig,unit,'Plan:'):isAdded?'<span class="plan-orig" style="text-decoration:none"><b>Plan:</b>Rest</span>':'')+
+          '<span class="plan-dtitle">'+escHtml((unit==='mi'&&p.descMi)||p.desc||p.type)+(changed?'<span class="plan-chg">'+(isAdded&&!orig?'Added · ':'')+by+'</span>':'')+'</span><span class="plan-dmeta">'+escHtml(p.type)+(meta?' · '+meta:'')+escHtml(moved)+'</span>'+did+'</span>'+
+          (p.completed?'<span class="plan-check">✓</span>':'')+
           '<span class="plan-edit" onclick="event.stopPropagation();openPlanDayEdit(\''+p.id+'\')">Edit</span></div>';
       });
     }
     body+='</div>';
   }
-  el.innerHTML=picker+head+body;
+  var legend='<div class="plan-legend"><span><s>Crossed out</s> = what the plan said</span><span style="color:var(--blue)">Blue = your or the coach\'s change</span><span style="color:var(--green)">✓ Green = done (tap to see the activity)</span></div>';
+  el.innerHTML=picker+head+(nChanged?legend:'')+body;
 }
 
 function setPlanUnit(u){DB.planUnit=u==='mi'?'mi':'km';save();renderPlansPage();renderLibraryPage();}
@@ -3436,7 +3520,8 @@ function setPlanUnit(u){DB.planUnit=u==='mi'?'mi':'km';save();renderPlansPage();
 // Moves a whole imported plan by a week, leaving completed workouts where they were.
 function shiftImportedPlan(id,n){
   var imp=(DB.planImports||[]).find(function(i){return i.id===id;});if(!imp)return;
-  DB.plans.forEach(function(p){if(p.importId===id&&!p.completed)p.date=addDaysISO(p.date,n*7);});
+  DB.plans.forEach(function(p){if(p.importId===id&&!p.completed){p.date=addDaysISO(p.date,n*7);if(p.orig&&p.orig.date)p.orig.date=addDaysISO(p.orig.date,n*7);}});
+  (imp.removed||[]).forEach(function(o){if(o.date>=todayISO())o.date=addDaysISO(o.date,n*7);});
   var dates=DB.plans.filter(function(p){return p.importId===id;}).map(function(p){return p.date;}).sort();
   if(dates.length){imp.startDate=dates[0];imp.endDate=dates[dates.length-1];}
   save();renderAll();
@@ -3450,6 +3535,7 @@ function setPlanVolume(id,vol){
     var R=planRangeOf(p);if(!R)return;
     var v=volPick(R,vol);
     p.planRange=R;p.dist=v.dist;p.dur=v.dur;
+    if(p.orig&&p.orig.planRange){var ov=volPick(p.orig.planRange,vol);p.orig.dist=ov.dist;p.orig.dur=ov.dur;if(ov.distMax)p.orig.distMax=ov.distMax;else delete p.orig.distMax;if(ov.durMax)p.orig.durMax=ov.durMax;else delete p.orig.durMax;}
     if(v.distMax)p.distMax=v.distMax;else delete p.distMax;
     if(v.durMax)p.durMax=v.durMax;else delete p.durMax;
   });
@@ -3477,8 +3563,9 @@ function deletePlanDay(id){
   var i=DB.plans.findIndex(function(x){return x.id===id;});if(i<0)return;
   var p=DB.plans[i];
   if(p.completed&&!confirm('This workout is marked done. Delete it anyway?'))return;
+  var unrem=notePlanRemoved(p,'you');
   DB.plans.splice(i,1);save();closeAllModals();renderAll();
-  showUndoToast('Workout deleted',function(){DB.plans.splice(Math.min(i,DB.plans.length),0,p);save();renderAll();});
+  showUndoToast('Workout deleted',function(){if(unrem)unrem();DB.plans.splice(Math.min(i,DB.plans.length),0,p);save();renderAll();});
 }
 // Everything you could swap in: each distinct workout from your library, then ones you planned by hand.
 function swapCandidates(){
@@ -3551,6 +3638,7 @@ function applyPlanSwap(i){
   if(old){
     var before=JSON.parse(JSON.stringify(old));
     SWAP_FIELDS.forEach(function(k){if(np[k]===undefined||np[k]==='')delete old[k];else old[k]=np[k];});
+    notePlanOriginal(before,old,'you');
     save();closeAllModals();renderAll();
     showUndoToast('Swapped to '+(old.desc||old.type),function(){var j=DB.plans.findIndex(function(x){return x.id===before.id;});if(j>=0)DB.plans[j]=before;save();renderAll();});
   }else{
@@ -3969,7 +4057,7 @@ function savePlan(){
   if(tmax>pi(obj.dur))obj.durMax=tmax;else delete obj.durMax;
   // A hand-edited distance or time wins over the plan's range when the volume is changed later.
   if(existing&&existing.planRange&&(pf(existing.dist)!==pf(obj.dist)||pf(existing.distMax)!==pf(obj.distMax)||pi(existing.dur)!==pi(obj.dur)||pi(existing.durMax)!==pi(obj.durMax)))delete obj.planRange;
-  if(existing){var idx=DB.plans.indexOf(existing);DB.plans[idx]=obj;}
+  if(existing){notePlanOriginal(existing,obj,'you');var idx=DB.plans.indexOf(existing);DB.plans[idx]=obj;}
   else DB.plans.push(obj);
   save();closeAllModals();renderAll();
 }
@@ -7479,7 +7567,8 @@ function coachApplyChange(c){
   if(c.action==='delete'||c.action==='update'){
     var p=plans.find(function(x){return x.id===c.plan_id;});
     if(!p)return{error:'That workout is no longer on your calendar.'};
-    if(c.action==='delete'){plans.splice(plans.indexOf(p),1);return{};}
+    if(c.action==='delete'){notePlanRemoved(p,'coach');plans.splice(plans.indexOf(p),1);return{};}
+    var before=JSON.parse(JSON.stringify(p));
     if(coachDateOk(c.date))p.date=c.date;
     if(c.type)p.type=c.type;
     if(c.title!=null&&c.title!==''){p.desc=c.title;delete p.descMi;}
@@ -7489,6 +7578,7 @@ function coachApplyChange(c){
     if(vol)delete p.planRange;
     if(c.notes!=null&&c.notes!=='')p.notes=c.notes;
     p.coachEdited=true;
+    notePlanOriginal(before,p,'coach');
     return{};
   }
   if(!coachDateOk(c.date))return{error:'This suggestion has no date.'};
