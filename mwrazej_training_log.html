@@ -717,7 +717,7 @@ body[data-theme='light']{--cat1:#257de0;--cat2:#f47230;--cat3:#00b894;--cat4:#f2
   <div class="stat-grid">
     <div class="stat-card pk">
       <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17L9 4"/><path d="M9 4h6l2 5"/><path d="M11 9l-2 8"/><line x1="9" y1="4" x2="15" y2="4"/></svg></div>
-      <div class="stat-label">Total Hours</div><div class="stat-val" id="s-ctime">0.0</div></div>
+      <div class="stat-label">Total Hours</div><div class="stat-val" id="s-ctime">0.0</div><div class="stat-sub" id="s-ctime-sub">All cross training</div></div>
     <div class="stat-card bl" id="s-ckm-card">
       <div class="stat-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
       <div class="stat-label">Total Distance</div><div class="stat-val" id="s-ckm">0.0</div><div class="stat-sub">km</div></div>
@@ -1112,6 +1112,7 @@ function load(){
     if(doc.exists) DB=Object.assign(DB,doc.data());
     if(!DB.events)DB.events=[];
     var moved=migrateYogaToRecovery();
+    if(migrateSkiSubtypes())moved=true;
     if(migrateRecoveryRuns()||moved)save();
     document.body.setAttribute('data-theme',DB.theme==='light'?'light':'dark');
     document.getElementById('loading-overlay').style.display='none';
@@ -1218,7 +1219,7 @@ function isSkiSubtype(s){
   if(!s)return false;
   if(SKI_SUBTYPES.some(function(k){return k.toLowerCase()===s;}))return true;
   if(/roller/.test(s))return false;
-  return /\b(nordic|xc|cross[- ]?country|skate|classic|backcountry|alpine|downhill|resort)\b.*\bski/.test(s)||/^ski(ing)?$/.test(s)||/\bskimo\b/.test(s);
+  return /\b(nordic|xc|cross[- ]?country|skate|classic|backcountry|alpine|downhill|resort)\b.*\bski/.test(s)||/^ski(ing)?$/.test(s)||/\bskimo\b/.test(s)||/\bski ?tour(ing)?\b/.test(s);
 }
 // Strava has one NordicSki type for both techniques; guess from the title.
 function nordicStyleFromName(name){
@@ -1226,6 +1227,72 @@ function nordicStyleFromName(name){
   if(/\bclassic|\bkick ?wax|\bstriding\b/i.test(name))return'Classic Ski';
   if(/\bskat(e|ing)\b/i.test(name))return'Skate Ski';
   return'';
+}
+// One name per kind of skiing, matching what Strava imports produce, so older
+// entries ("Nordic Ski", "Nordic Skate Ski", "XC Skate"...) don't show up as a
+// second skate or classic type. Returns '' for anything that isn't skiing.
+function canonicalSkiSubtype(s,name){
+  if(!isSkiSubtype(s))return'';
+  var t=String(s).toLowerCase();
+  if(/skat/.test(t))return'Skate Ski';
+  if(/classic|striding/.test(t))return'Classic Ski';
+  if(/backcountry|skimo|touring|skin/.test(t))return'Backcountry Ski';
+  if(/alpine|downhill|resort/.test(t))return'Alpine Ski';
+  // Plain "Nordic"/"XC"/"Ski": same default as a Strava NordicSki import.
+  return nordicStyleFromName(name)||'Skate Ski';
+}
+function stravaSkiSubtype(act){
+  var t=stravaSport(act);
+  if(t==='BackcountrySki')return'Backcountry Ski';
+  if(t==='AlpineSki')return'Alpine Ski';
+  if(t==='NordicSki')return nordicStyleFromName(act.name)||'Skate Ski';
+  return'';
+}
+// Rename old ski types to the canonical ones. Safe to run on every load.
+function migrateSkiSubtypes(){
+  var changed=false;
+  (DB.crosses||[]).forEach(function(r){
+    var c=canonicalSkiSubtype(r.subtype,r.notes);
+    if(c&&c!==r.subtype){r.subtype=c;changed=true;}
+  });
+  return changed;
+}
+// Strava ski days that got logged as a run or plain "Cross Train" (e.g. when
+// they ticked off a planned run) go back to the right ski type, so they count
+// in Ski Season Stats. Runs on every sync, using the activities Strava returns.
+function repairStravaSkis(acts){
+  var fixed=0;
+  (acts||[]).forEach(function(act){
+    var want=stravaSkiSubtype(act);if(!want)return;
+    var id=String(act.id);
+    var run=(DB.runs||[]).find(function(r){return String(r.stravaId||'')===id;});
+    var cross=(DB.crosses||[]).find(function(r){return String(r.stravaId||'')===id;});
+    if(!run&&!cross){
+      // Completed plans used to log their activity without the Strava id.
+      var p0=(DB.plans||[]).find(function(p){return String(p.stravaActivityId||'')===id;});
+      if(p0){
+        run=(DB.runs||[]).find(function(r){return r.planId===p0.id;});
+        cross=(DB.crosses||[]).find(function(r){return r.planId===p0.id;});
+      }
+    }
+    var entry=run||cross;
+    if(!entry)return;
+    if(cross&&isSkiSubtype(cross.subtype))return;
+    if(run){
+      DB.runs=DB.runs.filter(function(r){return r!==run;});
+      cross={id:run.id,date:run.date,dist:run.dist||0,dur:run.dur||0,vert:run.vert||0,hr:run.hr||0,notes:run.notes||"",
+        actType:'cross',subtype:want,rpe:0,nutritionEntries:run.nutritionEntries||[]};
+      ['planId','elapsed','sport'].forEach(function(k){if(run[k]!==undefined&&run[k]!=='')cross[k]=run[k];});
+      DB.crosses.push(cross);
+    }else cross.subtype=want;
+    cross.stravaId=id;
+    if(cross.planId){
+      var p=(DB.plans||[]).find(function(x){return x.id===cross.planId;});
+      if(p){p.actualActivityType='Cross Train';p.actualCrossSubtype=want;}
+    }
+    fixed++;
+  });
+  return fixed;
 }
 function isInSkiSeason(){
   var ss=DB.seasonalSport;
@@ -1345,7 +1412,7 @@ function openSkiSeasonModal(){
   var ss=DB.seasonalSport||{enabled:false,startMD:'11-01',endMD:'04-30'};
   var html=`<div class="modal" style="max-width:420px">
   <div class="modal-title">Ski Season Settings<button class="modal-close" onclick="closeAllModals()">×</button></div>
-  <div style="font-size:12px;color:var(--muted);margin-bottom:16px">When ski season is active, your dashboard shows a dedicated ski stats section. Skiing activities are pulled from Cross Training entries logged as Skate Ski, Classic Ski, Backcountry Ski, or Alpine Ski. Strava Nordic ski activities count too, and you'll be asked whether each one was skate or classic.</div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:16px">When ski season is active, your dashboard shows a dedicated ski stats section. Skiing activities are pulled from Cross Training entries logged as Skate Ski, Classic Ski, Backcountry Ski, or Alpine Ski, and they still count toward your Cross Training totals. Strava Nordic, backcountry and alpine ski activities count too; for Nordic you'll be asked whether it was skate or classic.</div>
   <div class="form-group" style="margin-bottom:14px">
     <label class="form-label">Ski Season Tracking</label>
     <div style="display:flex;gap:8px;margin-top:4px">
@@ -1570,7 +1637,6 @@ function getGoalsWeekBounds(){
 function renderDash(){
   renderDashWeekSelector();
   var cycling=isCycling();
-  var skiActive=isInSkiSeason();
   var allWeekRuns=DB.runs.filter(r=>inDashWeek(r.date));
   var wr=cycling?allWeekRuns.filter(r=>r.bikeType):allWeekRuns.filter(r=>!r.bikeType);
   var wkm=wr.reduce((s,r)=>s+pf(r.dist),0);
@@ -1578,11 +1644,19 @@ function renderDash(){
   var wmin=wr.reduce((s,r)=>s+pi(r.dur),0);
   var longest=wr.length?Math.max(...wr.map(r=>pf(r.dist))):0;
   var wcRuns=cycling?allWeekRuns.filter(r=>!r.bikeType):[];
-  var wcCrosses=DB.crosses.filter(r=>inDashWeek(r.date)&&(cycling||(!r.sport||r.sport===DB.primarySport))&&(!skiActive||!isSkiSubtype(r.subtype)));
+  // Cross training is everything that isn't the primary sport: bikes, skiing
+  // (also shown on its own in Ski Season Stats), strength and recovery.
+  var wcCrosses=DB.crosses.filter(r=>inDashWeek(r.date)&&(cycling||(!r.sport||r.sport===DB.primarySport)));
   var wc=[...wcRuns,...wcCrosses];
   var ckm=wc.reduce((s,r)=>s+pf(r.dist),0);
   var cvert=wc.reduce((s,r)=>s+pi(r.vert),0);
-  var cmin=wc.reduce((s,r)=>s+pi(r.dur),0);
+  var skiMin=wcCrosses.filter(r=>isSkiSubtype(r.subtype)).reduce((s,r)=>s+pi(r.dur),0);
+  var srMin=[...DB.strengths,...DB.recoveries].filter(r=>inDashWeek(r.date)).reduce((s,r)=>s+pi(r.dur),0);
+  var cmin=wc.reduce((s,r)=>s+pi(r.dur),0)+srMin;
+  var cBits=[];
+  if(skiMin)cBits.push((skiMin/60).toFixed(1)+' h ski');
+  if(srMin)cBits.push((srMin/60).toFixed(1)+' h strength & recovery');
+  setText('s-ctime-sub',cBits.length?'Incl. '+cBits.join(' · '):'All cross training');
   var wstr=DB.strengths.filter(r=>inDashWeek(r.date)).length;
   setText('s-wkm',wkm.toFixed(1));
   setText('s-wvert',wvert+' m');
@@ -2594,7 +2668,7 @@ function buildCrossModal(){
   var cycling=isCycling();
   var ctOpts=cycling
     ?'<option>Run</option><option>Hike</option><option>Skate Ski</option><option>Classic Ski</option><option>Backcountry Ski</option><option>Alpine Ski</option><option>Outdoor Climb</option><option>Alpine Climb</option>'
-    :'<option>Skate Ski</option><option>Classic Ski</option><option>Backcountry Ski</option><option>Alpine Ski</option><option>Outdoor Climb</option><option>Alpine Climb</option><option>Gravel Bike</option><option>Road Bike</option><option>Mountain Bike</option><option>Fat Bike</option>';
+    :'<option>Skate Ski</option><option>Classic Ski</option><option>Backcountry Ski</option><option>Alpine Ski</option><option>Outdoor Climb</option><option>Alpine Climb</option><option>Gravel Bike</option><option>Road Bike</option><option>Mountain Bike</option><option>Fat Bike</option><option>Indoor Bike</option>';
   return`<div class="modal">
   <div class="modal-title">Log Cross Training <button class="modal-close" onclick="closeAllModals()">×</button></div>
   <div class="form-row">
@@ -4162,7 +4236,7 @@ function upsertActivityFromPlan(p){
     DB.crosses.push({
       ...baseObj,
       actType:'cross',
-      subtype:'Cross Train',
+      subtype:(actualType==='Cross Train'&&p.actualCrossSubtype)||(existingCross&&existingCross.subtype)||'Cross Train',
       rpe:0,
       nutritionEntries:Array.isArray(p.completionNutritionEntries)?p.completionNutritionEntries:[]
     });
@@ -4574,6 +4648,8 @@ async function stravaSync(rangeKey){
       throw e;
     }
     if(!Array.isArray(DB.stravaProcessedIds))DB.stravaProcessedIds=[];
+    var skiFixed=repairStravaSkis(activities);
+    if(skiFixed){save();renderAll();showStravaToast(skiFixed+' ski '+(skiFixed===1?'activity':'activities')+' moved into your ski stats.');}
     var synced=stravaSyncedIdSet();
     var newActs=[],doneActs=[];
     activities.forEach(function(a){(synced[String(a.id)]?doneActs:newActs).push(a);});
@@ -4852,7 +4928,12 @@ function stravaApplyToPlan(planId,stravaActId){
     var sCat=stravaCategory(act);
     if(sCat==='recovery')p.actualActivityType='Recovery';
     else if(sCat==='strength')p.actualActivityType='Strength';
+    else if(sCat==='ski'){p.actualActivityType='Cross Train';p.actualCrossSubtype=stravaSkiSubtype(act);}
     upsertActivityFromPlan(p);
+    if(sCat==='ski'&&stravaSport(act)==='NordicSki'&&!nordicStyleFromName(act.name)){
+      var skiLogged=DB.crosses.find(function(r){return r.planId===p.id;});
+      if(skiLogged)stravaSubtypeQueue.push({id:skiLogged.id,cat:'nordic'});
+    }
     if(sCat==='recovery'||sCat==='strength'){
       var logged=(sCat==='recovery'?DB.recoveries:DB.strengths).find(function(r){return r.planId===p.id;});
       if(logged){
@@ -4987,7 +5068,7 @@ function stravaAddAsActivity(act){
       var bikeType=sType==='GravelRide'?'Gravel':/MountainBike/.test(sType)?'Mountain':'Road';
       DB.runs.push(Object.assign({},base,{actType:'run',runType:'easy',bikeType:bikeType,terrain:'road',workoutDetails:'',nutritionEntries:[]}));
     }else{
-      var crossBikeType=sType==='GravelRide'?'Gravel Bike':/MountainBike/.test(sType)?'Mountain Bike':'Road Bike';
+      var crossBikeType=sType==='VirtualRide'?'Indoor Bike':sType==='GravelRide'?'Gravel Bike':/MountainBike/.test(sType)?'Mountain Bike':'Road Bike';
       DB.crosses.push(Object.assign({},base,{actType:'cross',subtype:crossBikeType,rpe:0,nutritionEntries:[]}));
     }
     return;
@@ -4999,9 +5080,7 @@ function stravaAddAsActivity(act){
   var crossSub='Cross Train';
   if(cat==='hike')crossSub='Hike';
   else if(cat==='run')crossSub='Run';
-  else if(sType==='NordicSki')crossSub=nordicStyleFromName(act.name)||'Skate Ski';
-  else if(sType==='BackcountrySki')crossSub='Backcountry Ski';
-  else if(sType==='AlpineSki')crossSub='Alpine Ski';
+  else if(cat==='ski')crossSub=stravaSkiSubtype(act);
   else if(sType&&sType!=='Workout')crossSub=sType.replace(/([a-z])([A-Z])/g,'$1 $2');
   DB.crosses.push(Object.assign({},base,{actType:'cross',subtype:crossSub,rpe:0,nutritionEntries:[]}));
   if(sType==='NordicSki'&&!nordicStyleFromName(act.name))stravaSubtypeQueue.push({id:base.id,cat:'nordic'});
@@ -5565,7 +5644,12 @@ function stravaNordicDone(style){
   var item=stravaSubtypeQueue.shift();
   if(style&&item){
     var r=DB.crosses.find(function(x){return x.id===item.id;});
-    if(r){r.subtype=style;save();renderAll();}
+    if(r){
+      r.subtype=style;
+      var pl=r.planId&&DB.plans.find(function(x){return x.id===r.planId;});
+      if(pl)pl.actualCrossSubtype=style;
+      save();renderAll();
+    }
   }
   closeAllModals();
   processNextStravaItem();
