@@ -1319,6 +1319,63 @@ function repairStravaSkis(acts){
   });
   return fixed;
 }
+// Which bike a Strava ride was on. Trainer rides usually arrive as a plain
+// "Ride" with the trainer flag set, so check that before the ride type.
+function stravaIsIndoorRide(act){return !!act.trainer||stravaSport(act)==='VirtualRide';}
+function stravaBikeSubtype(act){
+  var t=stravaSport(act);
+  return stravaIsIndoorRide(act)?'Indoor Bike':t==='GravelRide'?'Gravel Bike':/MountainBike/.test(t)?'Mountain Bike':'Road Bike';
+}
+// Power from a trainer or power meter. Strava also guesses watts for outdoor
+// rides without a meter; those are left out.
+function stravaPower(act){
+  var o={},w=pf(act.average_watts);
+  if(!(w>0)||!(act.device_watts||stravaIsIndoorRide(act)))return o;
+  o.power=Math.round(w);
+  if(pf(act.weighted_average_watts)>0)o.powerNp=Math.round(pf(act.weighted_average_watts));
+  if(pf(act.max_watts)>0)o.powerMax=Math.round(pf(act.max_watts));
+  return o;
+}
+function powerBoxes(r){
+  var box=function(v,l){return pf(v)>0?'<div class="detail-box"><div class="detail-val">'+Math.round(pf(v))+' W</div><div class="detail-lbl">'+l+'</div></div>':'';};
+  return box(r.power,'Avg power')+box(r.powerNp,'Weighted power')+box(r.powerMax,'Max power');
+}
+// Bring rides already in the log up to date: trainer rides logged as a road
+// bike become Indoor Bike, rides that ticked off a planned run stop counting
+// as a run, and missing power or heart rate is filled in. Runs on every sync.
+// Bike types picked by hand are left alone.
+function repairStravaRides(acts){
+  var fixed=0,cycling=isCycling();
+  (acts||[]).forEach(function(act){
+    if(stravaCategory(act)!=='ride')return;
+    var id=String(act.id),indoor=stravaIsIndoorRide(act),changed=false;
+    var byId=function(r){return String(r.stravaId||'')===id;};
+    var run=(DB.runs||[]).find(byId),entry=run||(DB.crosses||[]).find(byId);
+    if(!entry)return;
+    if(run&&!run.bikeType&&!cycling){
+      DB.runs=DB.runs.filter(function(r){return r!==run;});
+      entry=Object.assign({},run,{actType:'cross',subtype:stravaBikeSubtype(act),rpe:0});
+      ['runType','terrain','workoutDetails','bikeType'].forEach(function(k){delete entry[k];});
+      DB.crosses.push(entry);
+      changed=true;
+    }else if(indoor&&!entry.trainer){
+      if(run){if(run.bikeType==='Road'){run.bikeType='Indoor';changed=true;}}
+      else if(entry.subtype==='Road Bike'||entry.subtype==='Cross Train'){entry.subtype='Indoor Bike';changed=true;}
+    }
+    if(indoor&&!entry.trainer){entry.trainer=true;changed=true;}
+    var pw=stravaPower(act);
+    Object.keys(pw).forEach(function(k){if(!(pf(entry[k])>0)){entry[k]=pw[k];changed=true;}});
+    if(!(pf(entry.hr)>0)&&act.average_heartrate){entry.hr=Math.round(act.average_heartrate);changed=true;}
+    if(!changed)return;
+    var p=entry.planId&&(DB.plans||[]).find(function(x){return x.id===entry.planId;});
+    if(p&&entry.actType==='cross'){
+      p.actualActivityType='Cross Train';p.actualCrossSubtype=entry.subtype;
+      if(!(pf(p.actualHr)>0))p.actualHr=entry.hr||0;
+    }
+    fixed++;
+  });
+  return fixed;
+}
 function isInSkiSeason(){
   var ss=DB.seasonalSport;
   if(!ss||!ss.enabled)return false;
@@ -2702,7 +2759,7 @@ function buildRunModal(){
     <div class="form-group"><label class="form-label">Ride Type</label><select class="form-input" id="f-runtype"><option value="easy">Easy Ride</option><option value="workout">Workout</option><option value="long">Long Ride</option></select></div>
   </div>
   <div class="form-row">
-    <div class="form-group"><label class="form-label">Bike Type</label><select class="form-input" id="f-biketype"><option value="Gravel">Gravel</option><option value="Road">Road</option><option value="Mountain">Mountain</option><option value="Fat Bike">Fat Bike</option></select></div>
+    <div class="form-group"><label class="form-label">Bike Type</label><select class="form-input" id="f-biketype"><option value="Gravel">Gravel</option><option value="Road">Road</option><option value="Mountain">Mountain</option><option value="Fat Bike">Fat Bike</option><option value="Indoor">Indoor</option></select></div>
     <div class="form-group"><label class="form-label">Distance (km)</label><input class="form-input" type="number" step="0.1" id="f-dist" oninput="updatePacePreview()"></div>
   </div>`
     :`<div class="form-row">
@@ -2771,7 +2828,11 @@ function buildCrossModal(){
   <div class="form-group"><label class="form-label">Elev Gain (m)</label><input class="form-input" type="number" inputmode="numeric" id="f-vert"></div>
   <div class="form-group"><label class="form-label">Notes</label><textarea class="form-input" id="f-notes" rows="2"></textarea></div>
   <details class="more-details" id="more-details">
-  <summary>More details <span>effort, elapsed time, fuel</span></summary>
+  <summary>More details <span>heart rate, power, effort, fuel</span></summary>
+  <div class="form-row">
+    <div class="form-group"><label class="form-label">Avg HR (bpm)</label><input class="form-input" type="number" inputmode="numeric" id="f-hr"></div>
+    <div class="form-group"><label class="form-label">Avg power (W)</label><input class="form-input" type="number" inputmode="numeric" id="f-power"></div>
+  </div>
   <div class="form-row">
     <div class="form-group"><label class="form-label">RPE (1-10)</label><input class="form-input" type="number" inputmode="numeric" min="1" max="10" id="f-rpe"></div>
     <div class="form-group"><label class="form-label">Elapsed time (min)</label><input class="form-input" type="number" inputmode="numeric" id="f-elapsed" placeholder="incl. stops" oninput="updateNutritionCalc()"></div>
@@ -3873,7 +3934,7 @@ function deleteLibraryPlan(id){
 }
 
 function fillForm(data,type){
-  ['date','dist','dur','vert','hr','notes','elapsed','rpe'].forEach(k=>{
+  ['date','dist','dur','vert','hr','power','notes','elapsed','rpe'].forEach(k=>{
     var el=document.getElementById('f-'+k);
     if(el&&data[k]!==undefined&&data[k]!=='')el.value=data[k];
   });
@@ -3906,7 +3967,7 @@ function fillForm(data,type){
   }
   // Open "More details" when any of its fields already have something in them.
   var md=document.getElementById('more-details');
-  if(md&&(pi(data.hr)||pi(data.elapsed)||pi(data.rpe)||(data.nutritionEntries&&data.nutritionEntries.length)))md.open=true;
+  if(md&&(pi(data.hr)||pi(data.power)||pi(data.elapsed)||pi(data.rpe)||(data.nutritionEntries&&data.nutritionEntries.length)))md.open=true;
   if(type==='cross'||type==='other'){
     var st=document.getElementById('f-subtype');if(st&&data.subtype)st.value=data.subtype;
   }
@@ -3978,6 +4039,8 @@ function saveCross(){
     dist:document.getElementById('f-dist')?.value||0,
     dur:document.getElementById('f-dur')?.value||0,
     vert:document.getElementById('f-vert')?.value||0,
+    hr:document.getElementById('f-hr')?.value||0,
+    power:document.getElementById('f-power')?.value||0,
     rpe:document.getElementById('f-rpe')?.value||0,
     elapsed:document.getElementById('f-elapsed')?.value||'',
     notes:document.getElementById('f-notes')?.value||'',
@@ -4160,6 +4223,7 @@ function viewAct(id,type){
       ${pi(r.vert)>0?`<div class="detail-box"><div class="detail-val">${pi(r.vert)} m</div><div class="detail-lbl">Elevation gain</div></div>`:''}
       ${pace?`<div class="detail-box"><div class="detail-val" style="color:var(--blue)">${pace}</div><div class="detail-lbl">Pace (min/km)</div></div>`:''}
       ${r.hr?`<div class="detail-box"><div class="detail-val">${r.hr}</div><div class="detail-lbl">Avg HR (bpm)</div></div>`:''}
+      ${powerBoxes(r)}
     </div>
     ${r.notes?`<div style="background:var(--surface2);border-radius:8px;padding:12px;margin-top:12px;font-size:12px;color:var(--text);line-height:1.6">${r.notes}</div>`:''}
     ${r.workoutDetails?`<div style="margin-top:12px"><div style="font-size:10px;color:var(--amber);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Workout Details</div><div style="background:var(--surface2);border-radius:8px;padding:12px;font-size:12px;color:var(--text);line-height:1.6">${r.workoutDetails}</div></div>`:''}
@@ -4386,6 +4450,9 @@ function upsertActivityFromPlan(p){
     notes:p.completionNotes||p.notes||p.desc||''
   };
   if(p.stravaActivityId)baseObj.stravaId=String(p.stravaActivityId);
+  // The completion form doesn't show power, so keep it when the entry is rebuilt.
+  var prevRide=existingCross||existingRun||{};
+  ['power','powerNp','powerMax','trainer'].forEach(function(k){if(prevRide[k])baseObj[k]=prevRide[k];});
   if(mappedType==='run'){
     DB.runs.push({
       ...baseObj,
@@ -4815,6 +4882,11 @@ async function stravaSync(rangeKey){
     if(!Array.isArray(DB.stravaProcessedIds))DB.stravaProcessedIds=[];
     var skiFixed=repairStravaSkis(activities);
     if(skiFixed){save();renderAll();showStravaToast(skiFixed+' ski '+(skiFixed===1?'activity':'activities')+' moved into your ski stats.');}
+    var ridesFixed=repairStravaRides(activities);
+    if(ridesFixed){
+      save();renderAll();showStravaToast(ridesFixed+' ride'+(ridesFixed===1?'':'s')+' updated with the latest from Strava.');
+      setTimeout(function(){stravaLoadHrData({quiet:true,limit:40});},800);
+    }
     var synced=stravaSyncedIdSet();
     var newActs=[],doneActs=[];
     activities.forEach(function(a){(synced[String(a.id)]?doneActs:newActs).push(a);});
@@ -5046,6 +5118,8 @@ function showStravaMatchModal(item){
   if(durMin>0)statsHtml+='<div class="detail-box"><div class="detail-val" style="color:#FC4C02">'+minsToHM(durMin)+'</div><div class="detail-lbl">Duration</div></div>';
   if(vert>0)statsHtml+='<div class="detail-box"><div class="detail-val" style="color:#FC4C02">'+vert+' m</div><div class="detail-lbl">Elevation</div></div>';
   if(hr>0)statsHtml+='<div class="detail-box"><div class="detail-val" style="color:#FC4C02">'+hr+' bpm</div><div class="detail-lbl">Avg HR</div></div>';
+  var watts=stravaPower(act).power;
+  if(watts)statsHtml+='<div class="detail-box"><div class="detail-val" style="color:#FC4C02">'+watts+' W</div><div class="detail-lbl">Avg power</div></div>';
   statsHtml+='</div>';
   var planBtns=plans.map(function(p){
     var label=p.type+(p.desc?' — '+p.desc.slice(0,30):'');
@@ -5094,7 +5168,12 @@ function stravaApplyToPlan(planId,stravaActId){
     if(sCat==='recovery')p.actualActivityType='Recovery';
     else if(sCat==='strength')p.actualActivityType='Strength';
     else if(sCat==='ski'){p.actualActivityType='Cross Train';p.actualCrossSubtype=stravaSkiSubtype(act);}
+    else if(sCat==='ride'&&!isCycling()){p.actualActivityType='Cross Train';p.actualCrossSubtype=stravaBikeSubtype(act);}
     upsertActivityFromPlan(p);
+    if(sCat==='ride'){
+      var rideLogged=DB.crosses.concat(DB.runs).find(function(r){return r.planId===p.id;});
+      if(rideLogged){Object.assign(rideLogged,stravaPower(act));if(stravaIsIndoorRide(act))rideLogged.trainer=true;}
+    }
     if(sCat==='ski'&&stravaSport(act)==='NordicSki'&&!nordicStyleFromName(act.name)){
       var skiLogged=DB.crosses.find(function(r){return r.planId===p.id;});
       if(skiLogged)stravaSubtypeQueue.push({id:skiLogged.id,cat:'nordic'});
@@ -5216,6 +5295,7 @@ function stravaAddAsActivity(act){
   var hr=act.average_heartrate?Math.round(act.average_heartrate):0;
   var elMin=Math.round((act.elapsed_time||0)/60);
   var base={id:uid(),date:date,dist:distKm,dur:durMin,elapsed:elMin>durMin?elMin:'',vert:vert,hr:hr,notes:act.name||'',stravaId:String(act.id)};
+  if(cat==='ride'){Object.assign(base,stravaPower(act));if(stravaIsIndoorRide(act))base.trainer=true;}
   if(cat==='recovery'||cat==='strength'){
     var subs=stravaDefaultSubtypes(act,cat);
     var entry={id:base.id,date:date,actType:cat,subtypes:subs,subtype:subs.join(', '),dur:durMin,hr:hr,notes:base.notes,stravaId:base.stravaId};
@@ -5230,11 +5310,10 @@ function stravaAddAsActivity(act){
   }
   if(cat==='ride'){
     if(cycling){
-      var bikeType=sType==='GravelRide'?'Gravel':/MountainBike/.test(sType)?'Mountain':'Road';
+      var bikeType=stravaIsIndoorRide(act)?'Indoor':sType==='GravelRide'?'Gravel':/MountainBike/.test(sType)?'Mountain':'Road';
       DB.runs.push(Object.assign({},base,{actType:'run',runType:'easy',bikeType:bikeType,terrain:'road',workoutDetails:'',nutritionEntries:[]}));
     }else{
-      var crossBikeType=sType==='VirtualRide'?'Indoor Bike':sType==='GravelRide'?'Gravel Bike':/MountainBike/.test(sType)?'Mountain Bike':'Road Bike';
-      DB.crosses.push(Object.assign({},base,{actType:'cross',subtype:crossBikeType,rpe:0,nutritionEntries:[]}));
+      DB.crosses.push(Object.assign({},base,{actType:'cross',subtype:stravaBikeSubtype(act),rpe:0,nutritionEntries:[]}));
     }
     return;
   }
@@ -5891,7 +5970,7 @@ function dayViewParts(ds){
   [['run',DB.runs,'var(--pink)'],['cross',DB.crosses,'var(--blue)'],['strength',DB.strengths,'var(--amber)'],['recovery',DB.recoveries,'var(--green)']].forEach(function(g){
     g[1].filter(function(r){return r.date===ds;}).forEach(function(r){acts.push({r:r,type:g[0],color:g[2]});});
   });
-  var actSub=function(a){var r=a.r,bits=[];if(pi(r.dur))bits.push(minsToHM(pi(r.dur)));if(pi(r.vert))bits.push(pi(r.vert)+' m vert');if(pi(r.hr))bits.push(pi(r.hr)+' bpm');return bits.join(' · ');};
+  var actSub=function(a){var r=a.r,bits=[];if(pi(r.dur))bits.push(minsToHM(pi(r.dur)));if(pi(r.vert))bits.push(pi(r.vert)+' m vert');if(pi(r.hr))bits.push(pi(r.hr)+' bpm');if(pi(r.power))bits.push(pi(r.power)+' W');return bits.join(' · ');};
   // Races and events
   var top='';
   (DB.races||[]).filter(function(r){return r.date===ds;}).forEach(function(r){top+=row('var(--pink2)','🏁 '+escHtml(r.name),r.result?'Result '+escHtml(r.result):(r.goal?'Goal '+escHtml(r.goal):'Race day'),"openRaceDetail('"+r.id+"')");});
@@ -7464,6 +7543,7 @@ function coachActivities(from,to){
     if(pf(r.dist))o.distance_km=coachR1(r.dist);
     if(pf(r.vert))o.vert_m=Math.round(pf(r.vert));
     if(pf(r.hr))o.avg_hr=Math.round(pf(r.hr));
+    if(pf(r.power))o.avg_power_w=Math.round(pf(r.power));
     if(kind==='run'||kind==='cross'){var zm=zoneMin(r);if(zm)o.zone_min=zm;}
     if(r.rpe)o.rpe=r.rpe;
     var pn=plan(r.planId);if(pn)o.planned_workout=pn;
