@@ -4161,6 +4161,7 @@ function viewAct(id,type){
       ${pace?`<div class="detail-box"><div class="detail-val" style="color:var(--blue)">${pace}</div><div class="detail-lbl">Pace (min/km)</div></div>`:''}
       ${r.hr?`<div class="detail-box"><div class="detail-val">${r.hr}</div><div class="detail-lbl">Avg HR (bpm)</div></div>`:''}
     </div>
+    <div id="act-zones" data-act="${id}">${actZonesHtml(r)}</div>
     ${r.notes?`<div style="background:var(--surface2);border-radius:8px;padding:12px;margin-top:12px;font-size:12px;color:var(--text);line-height:1.6">${r.notes}</div>`:''}
     ${r.workoutDetails?`<div style="margin-top:12px"><div style="font-size:10px;color:var(--amber);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Workout Details</div><div style="background:var(--surface2);border-radius:8px;padding:12px;font-size:12px;color:var(--text);line-height:1.6">${r.workoutDetails}</div></div>`:''}
     ${nutriHtml}
@@ -4175,6 +4176,7 @@ function viewAct(id,type){
   wrap.innerHTML=html;
   wrap.addEventListener('click',function(e){if(e.target===wrap)closeAllModals();});
   document.getElementById('modal-container').appendChild(wrap);
+  loadActHr(r);
 }
 
 function viewPlan(id){
@@ -4727,7 +4729,8 @@ async function handleStravaCallback(){
   }
 }
 
-async function stravaGetValidToken(){
+// quiet: for background loads; a failed refresh returns null and leaves Strava connected.
+async function stravaGetValidToken(quiet){
   if(!DB.stravaTokens||!DB.stravaTokens.accessToken)return null;
   var now=Math.floor(Date.now()/1000);
   if(DB.stravaTokens.expiresAt-now<300){
@@ -4744,6 +4747,7 @@ async function stravaGetValidToken(){
       DB.stravaTokens.expiresAt=data.expires_at;
       save();
     }catch(e){
+      if(quiet)return null;
       DB.stravaTokens=null;
       save();
       renderStravaStatus();
@@ -6279,15 +6283,17 @@ function hrZoneRange(cfg,i){
 }
 // Seconds in each zone from a 5-bpm histogram. A bin that straddles a zone
 // edge is split by how many of its whole-bpm values fall on each side.
-function hrHistToZones(h,tops){
+// bin: the histogram's bin width in bpm, when it isn't the stored 5.
+function hrHistToZones(h,tops,bin){
+  bin=bin||HR_BIN;
   var n=tops.length+1,out=new Array(n).fill(0);
   if(!h||!Array.isArray(h.s))return out;
   h.s.forEach(function(sec,i){
     if(!sec)return;
-    var b0=h.lo+i*HR_BIN;
-    for(var v=b0;v<b0+HR_BIN;v++){
+    var b0=h.lo+i*bin;
+    for(var v=b0;v<b0+bin;v++){
       var z=0;while(z<tops.length&&v>=tops[z])z++;
-      out[z]+=sec/HR_BIN;
+      out[z]+=sec/bin;
     }
   });
   return out;
@@ -6309,19 +6315,90 @@ function statsItemZones(it,cfg,estimate){
   return null;
 }
 
-function hrHistFromStream(time,hr){
+function hrHistFromStream(time,hr,bin){
+  bin=bin||HR_BIN;
   var bins={},lo=Infinity,hi=-Infinity;
   for(var i=0;i<hr.length-1;i++){
     var dt=time[i+1]-time[i],v=hr[i];
     // Skip paused gaps (auto-pause, stops) and junk readings.
     if(!(dt>0&&dt<=30)||!(v>=30&&v<=240))continue;
-    var b=Math.floor(v/HR_BIN);
+    var b=Math.floor(v/bin);
     bins[b]=(bins[b]||0)+dt;
     if(b<lo)lo=b;if(b>hi)hi=b;
   }
   if(lo===Infinity)return null;
   var s=[];for(var k=lo;k<=hi;k++)s.push(Math.round(bins[k]||0));
-  return{lo:lo*HR_BIN,s:s};
+  return{lo:lo*bin,s:s};
+}
+
+// Keep what Stats (and, for runs, threshold detection) needs from a Strava stream.
+function hrStoreStream(id,data,wantEff){
+  if(!DB.hrHist)DB.hrHist={};
+  if(!DB.hrEff)DB.hrEff={};
+  var ok=data&&data.heartrate&&data.time;
+  if(!(DB.hrHist[id]&&DB.hrHist[id].s))DB.hrHist[id]=(ok?hrHistFromStream(data.time.data||[],data.heartrate.data||[]):null)||0;
+  if(wantEff)DB.hrEff[id]=ok?lthrAnalyzeStream(data.time.data||[],data.heartrate.data||[],data.temp?data.temp.data:null):0;
+}
+
+// ─── Zones for one activity (activity view) ─────────────────────────────────
+// The saved 5-bpm histogram shows right away. Opening an activity also reads
+// its recording from Strava for exact 1-bpm zones: a threshold session sits
+// right on a zone edge, where 5-bpm steps can land minutes in the wrong zone.
+// The exact version stays in memory only, to keep the synced log small.
+var actHr={};   // stravaId -> {busy, hist, err}
+
+function fmtZoneTime(sec){
+  sec=Math.round(sec);
+  var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),ss=String(sec%60).padStart(2,'0');
+  return h?h+':'+String(m).padStart(2,'0')+':'+ss:m+':'+ss;
+}
+function actZonesHtml(r){
+  var id=r.stravaId?String(r.stravaId):'',live=actHr[id]||{},saved=id&&DB.hrHist?DB.hrHist[id]:null;
+  var cfg=hrZoneCfg(),n=cfg.tops.length+1,hr=pf(r.hr);
+  var z=live.hist?hrHistToZones(live.hist,cfg.tops,1):saved&&saved.s?hrHistToZones(saved,cfg.tops):null;
+  if(!z&&!(hr>0))return'';
+  var total=z?z.reduce(function(a,b){return a+b;},0):0;
+  var h='<div style="background:var(--surface2);border-radius:8px;padding:12px;margin-top:12px">'+
+    '<div style="display:flex;justify-content:space-between;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px"><span>Time in heart-rate zones</span>'+(total?'<span>'+fmtZoneTime(total)+'</span>':'')+'</div>';
+  if(total){
+    h+='<div class="st-zbar" role="img" aria-label="Time in each zone">'+z.map(function(s,i){return s>0?'<div style="flex:'+s+' 1 0;background:'+hrZoneColor(i,n)+'" title="'+escHtml(hrZoneName(cfg,i))+'"></div>':'';}).join('')+'</div>'+
+      '<div class="st-zleg">'+z.map(function(s,i){
+        return'<i style="background:'+hrZoneColor(i,n)+'"></i><span>'+escHtml(hrZoneName(cfg,i))+' <span class="muted">'+hrZoneRange(cfg,i)+' bpm</span></span><span class="muted">'+fmtZoneTime(s)+'</span><b>'+Math.round(s/total*100)+'%</b>';
+      }).join('')+'</div>';
+  }else if(live.busy){
+    h+='<div class="st-note">Loading the heart-rate recording from Strava…</div>';
+  }else{
+    var why=!id?'This activity isn\'t linked to Strava':saved===0?'Strava has no heart-rate recording for this activity':
+      live.err||(DB.stravaTokens&&DB.stravaTokens.accessToken?'The heart-rate recording isn\'t loaded yet':'Connect Strava to load the heart-rate recording');
+    h+='<div class="st-note">'+escHtml(why)+', so only the average is known: '+Math.round(hr)+' bpm, in '+escHtml(hrZoneName(cfg,hrZoneOfBpm(hr,cfg.tops)))+'.</div>';
+  }
+  if(cfg.placeholder)h+='<div class="st-note" style="margin-top:8px;color:var(--amber)">These are placeholder zones (max HR 190). <span style="text-decoration:underline;cursor:pointer" onclick="openHrZonesModal()">Set yours</span></div>';
+  return h+'</div>';
+}
+async function loadActHr(r){
+  var id=r.stravaId?String(r.stravaId):'',saved=id&&DB.hrHist?DB.hrHist[id]:null;
+  if(!id||saved===0||!(saved||pf(r.hr)>0)||!DB.stravaTokens||!DB.stravaTokens.accessToken)return;
+  var st=actHr[id]=actHr[id]||{};
+  if(st.busy||st.hist)return;
+  var show=function(){
+    var el=document.getElementById('act-zones');
+    if(el&&el.dataset.act===String(r.id))el.innerHTML=actZonesHtml(r);
+  };
+  st.busy=true;st.err='';show();
+  try{
+    var token=await stravaGetValidToken(true);
+    if(!token)throw new Error('sign-in');
+    var resp=await fetch('https://www.strava.com/api/v3/activities/'+id+'/streams?keys=time,heartrate,temp&key_by_type=true',
+      {headers:{'Authorization':'Bearer '+token}});
+    if(resp.status===429)st.err='Strava\'s rate limit was reached (try again in 15 minutes)';
+    else if(resp.ok||resp.status===404){
+      var data=resp.ok?await resp.json():null;
+      if(data&&data.heartrate&&data.time)st.hist=hrHistFromStream(data.time.data||[],data.heartrate.data||[],1);
+      hrStoreStream(id,data,lthrRunItems().some(function(x){return x.id===id;}));
+      save();
+    }else throw new Error('Strava '+resp.status);
+  }catch(e){st.err='The heart-rate recording couldn\'t be loaded from Strava';}
+  st.busy=false;show();
 }
 
 var hrFetch={busy:false,msg:''};
@@ -6367,12 +6444,7 @@ async function stravaLoadHrData(opts){
       if(resp.status===404||resp.status===403){if(!DB.hrHist[todo[i].id])DB.hrHist[todo[i].id]=0;if(effIds[todo[i].id])DB.hrEff[todo[i].id]=0;done++;continue;}
       if(!resp.ok){stopped='Strava error '+resp.status+'.';break;}
       var data=await resp.json();
-      var ok=data&&data.heartrate&&data.time;
-      if(!(DB.hrHist[todo[i].id]&&DB.hrHist[todo[i].id].s)){
-        var h=ok?hrHistFromStream(data.time.data||[],data.heartrate.data||[]):null;
-        DB.hrHist[todo[i].id]=h||0;
-      }
-      if(effIds[todo[i].id])DB.hrEff[todo[i].id]=ok?lthrAnalyzeStream(data.time.data||[],data.heartrate.data||[],data.temp?data.temp.data:null):0;
+      hrStoreStream(todo[i].id,data,effIds[todo[i].id]);
       done++;
       hrFetch.msg='Loading heart-rate data… '+done+' of '+todo.length;
       if(done%10===0){save();if(!opts.quiet)renderStats();}
