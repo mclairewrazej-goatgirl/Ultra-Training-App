@@ -1301,7 +1301,7 @@ function repairStravaSkis(acts){
       }
     }
     var entry=run||cross;
-    if(!entry)return;
+    if(!entry||(run&&run.typeSet))return;
     if(cross&&isSkiSubtype(cross.subtype))return;
     if(run){
       DB.runs=DB.runs.filter(function(r){return r!==run;});
@@ -1352,7 +1352,7 @@ function repairStravaRides(acts){
     var byId=function(r){return String(r.stravaId||'')===id;};
     var run=(DB.runs||[]).find(byId),entry=run||(DB.crosses||[]).find(byId);
     if(!entry)return;
-    if(run&&!run.bikeType&&!cycling){
+    if(run&&!run.bikeType&&!run.typeSet&&!cycling){
       DB.runs=DB.runs.filter(function(r){return r!==run;});
       entry=Object.assign({},run,{actType:'cross',subtype:stravaBikeSubtype(act),rpe:0});
       ['runType','terrain','workoutDetails','bikeType'].forEach(function(k){delete entry[k];});
@@ -2431,7 +2431,7 @@ function changeDashWeek(offset){
 
 function toggleCompletionTerrainSelector(actType){
   var grp=document.getElementById('cp-terrain-group');
-  if(grp)grp.style.display=actType==='Cross Train'?'none':'';
+  if(grp)grp.style.display=actType==='Cross Train'||!actType?'none':'';
 }
 
 function getVolChartSinglePeriod(){
@@ -3969,7 +3969,12 @@ function fillForm(data,type){
   var md=document.getElementById('more-details');
   if(md&&(pi(data.hr)||pi(data.power)||pi(data.elapsed)||pi(data.rpe)||(data.nutritionEntries&&data.nutritionEntries.length)))md.open=true;
   if(type==='cross'||type==='other'){
-    var st=document.getElementById('f-subtype');if(st&&data.subtype)st.value=data.subtype;
+    var st=document.getElementById('f-subtype');
+    if(st&&data.subtype){
+      // Types the list doesn't offer (Hike, Elliptical...) would otherwise be lost on save.
+      if(type==='cross'&&!Array.from(st.options).some(function(o){return o.value===data.subtype;}))st.add(new Option(data.subtype,data.subtype));
+      st.value=data.subtype;
+    }
   }
   if(type==='other'&&data._type){
     var cat=document.getElementById('f-category');
@@ -4214,6 +4219,7 @@ function viewAct(id,type){
         ${distVal>0?`<div class="view-dist ${isRun?'':'blue'}">${distVal.toFixed(1)} <span style="font-size:16px;font-weight:400">km</span></div>`:''}
         <div style="font-size:12px;color:var(--muted);margin-top:4px">${parseLocalDate(r.date).toLocaleDateString('en-CA',{weekday:'long',year:'numeric',month:'long',day:'numeric'})}</div>
         <div style="margin-top:6px">${typeBadges}</div>
+        ${(isRun||type==='cross')&&!isCycling()?`<button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="switchActKind('${id}','${type}')">&#8644; ${isRun?'Change to cross training':'Change to run'}</button>`:''}
       </div>
       <button class="modal-close" onclick="closeAllModals()" style="font-size:22px">×</button>
     </div>
@@ -4249,8 +4255,10 @@ function viewPlan(id){
   var completionSection='';
   if(!p.completed){
     var showTypeSelector=(p.type==='Run'||p.type==='Long Run'||p.type==='Workout'||p.type==='Cross Train');
-    var typeSelectorHtml=showTypeSelector?`<div class="form-group" style="margin-bottom:10px"><label class="form-label">Activity Type</label><select class="form-input" id="cp-actual-type" onchange="toggleCompletionTerrainSelector(this.value)"><option value="Run"${p.type!=='Cross Train'?' selected':''}>Run</option><option value="Cross Train"${p.type==='Cross Train'?' selected':''}>Cross Train</option></select></div>`:'';
-    var showTerrain=(p.type!=='Cross Train'&&p.type!=='Strength'&&p.type!=='Rest');
+    // A "run or cross train" day has no default: you say which one you did.
+    var askType=showTypeSelector&&planRunOrCross(p);
+    var typeSelectorHtml=showTypeSelector?`<div class="form-group" style="margin-bottom:10px"><label class="form-label">${askType?'Was this a run or cross training?':'Activity Type'}</label><select class="form-input" id="cp-actual-type" onchange="toggleCompletionTerrainSelector(this.value)">${askType?'<option value="" selected>Choose one</option>':''}<option value="Run"${!askType&&p.type!=='Cross Train'?' selected':''}>Run</option><option value="Cross Train"${!askType&&p.type==='Cross Train'?' selected':''}>Cross Train</option></select></div>`:'';
+    var showTerrain=(!askType&&p.type!=='Cross Train'&&p.type!=='Strength'&&p.type!=='Rest');
     var terrainSelectorHtml=`<div class="form-group" id="cp-terrain-group" style="margin-bottom:10px${showTerrain?'':';display:none'}"><label class="form-label">Terrain</label><select class="form-input" id="cp-actual-terrain"><option value="trail">Trail</option><option value="road">Road</option><option value="treadmill">Treadmill</option></select></div>`;
     completionSection=`<div class="completion-section" id="completion-section" style="display:none">
       <div style="font-size:10px;color:var(--green);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px">Log Actual Stats</div>
@@ -4295,7 +4303,10 @@ function viewPlan(id){
     if(Array.isArray(p.completionNutritionEntries)&&p.completionNutritionEntries.length){
       completionNutritionLine=`<div style="margin-top:10px;font-size:11px;color:var(--muted)">Nutrition entries: ${p.completionNutritionEntries.length}</div>`;
     }
-    completionSection=`<div class="completion-section">${actualTypeLine}${actualLines}${p.completionNotes?`<div style="margin-top:10px;font-size:12px;color:var(--text);line-height:1.6">${escHtml(p.completionNotes)}</div>`:''}${completionNutritionLine}</div>`;
+    var doneAct=planLinkedAct(p);
+    var switchLine=doneAct&&(doneAct.type==='run'||doneAct.type==='cross')&&!isCycling()
+      ?`<button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="switchActKind('${doneAct.r.id}','${doneAct.type}')">&#8644; ${doneAct.type==='run'?'Change to cross training':'Change to run'}</button>`:'';
+    completionSection=`<div class="completion-section">${actualTypeLine}${actualLines}${switchLine}${p.completionNotes?`<div style="margin-top:10px;font-size:12px;color:var(--text);line-height:1.6">${escHtml(p.completionNotes)}</div>`:''}${completionNutritionLine}</div>`;
   }
   var html=`<div class="view-modal">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
@@ -4430,6 +4441,45 @@ function openEditPlan(id){
   document.getElementById('modal-container').appendChild(wrap);
 }
 
+// Is this planned day a choice, like "Easy run or x-train"? Run days only count
+// when the title says so: SWAP notes mention an optional x-train almost daily.
+function planRunOrCross(p){
+  if(p.type==='Cross Train')return /\b(run|runs|running|jog|jogging)\b/i.test((p.desc||'')+' '+(p.notes||''));
+  return PLAN_RUN_TYPES.indexOf(p.type)>-1&&/\bx-?train|\bcross[- ]?train/i.test(p.desc||'');
+}
+var PLAN_RUN_TYPES=['Run','Long Run','Workout'];
+// What a plan was completed as: a run on a Long Run or Workout day keeps that name.
+function planDoneType(p,kind){
+  return kind==='cross'?'Cross Train':PLAN_RUN_TYPES.indexOf(p.type)>-1?p.type:'Run';
+}
+// Move a logged activity between runs and cross training, along with the plan it
+// completed. typeSet marks it as picked by hand, so a sync won't move it back.
+function switchActKind(id,type){
+  var to=type==='run'?'cross':'run';
+  var r=(type==='run'?DB.runs:DB.crosses).find(function(a){return a.id===id;});if(!r)return;
+  var p=DB.plans.find(function(x){return x.id===r.planId||(r.stravaId&&String(x.stravaActivityId||'')===String(r.stravaId));});
+  var o=Object.assign({},r,{actType:to,typeSet:true}),was=r.otherKind||{};
+  if(to==='run'){
+    o.otherKind={subtype:r.subtype,rpe:r.rpe||0};
+    delete o.subtype;delete o.rpe;
+    o.runType=was.runType||(r.subtype==='Hike'?'hike':p&&p.type==='Long Run'?'long':p&&p.type==='Workout'?'workout':'easy');
+    o.terrain=was.terrain||(p&&p.actualTerrain)||'road';
+    o.workoutDetails=was.workoutDetails||(p&&p.desc)||'';
+    DB.crosses=DB.crosses.filter(function(a){return a!==r;});DB.runs.push(o);
+  }else{
+    o.otherKind={runType:r.runType,terrain:r.terrain,workoutDetails:r.workoutDetails};
+    delete o.runType;delete o.terrain;delete o.workoutDetails;
+    o.subtype=was.subtype||(r.runType==='hike'?'Hike':'Cross Train');o.rpe=was.rpe||0;
+    DB.runs=DB.runs.filter(function(a){return a!==r;});DB.crosses.push(o);
+  }
+  if(p&&p.completed){
+    p.actualActivityType=planDoneType(p,to);
+    if(to==='cross')p.actualCrossSubtype=o.subtype;else delete p.actualCrossSubtype;
+  }
+  save();closeAllModals();renderAll();viewAct(id,to);
+  showStravaToast(to==='run'?'Changed to a run.':'Changed to cross training.');
+}
+
 function upsertActivityFromPlan(p){
   var actualType=(p.actualActivityType||p.type||'Run');
   var mappedType=actualType==='Cross Train'?'cross':actualType==='Strength'?'strength':actualType==='Recovery'||actualType==='Rest'?'recovery':'run';
@@ -4491,8 +4541,9 @@ function upsertActivityFromPlan(p){
 
 function saveCompletion(planId){
   var p=DB.plans.find(pl=>pl.id===planId);if(!p)return;
-  p.completed=true;
   var typeEl=document.getElementById('cp-actual-type');
+  if(typeEl&&!typeEl.value){alert('Was this a run or cross training? Please choose one.');typeEl.focus();return;}
+  p.completed=true;
   if(typeEl) p.actualActivityType=typeEl.value;
   p.actualDist=document.getElementById('cp-actual-dist')?.value||0;
   p.actualDur=document.getElementById('cp-actual-dur')?.value||0;
@@ -5151,9 +5202,41 @@ function showStravaMatchModal(item){
   document.getElementById('modal-container').appendChild(wrap);
 }
 
-function stravaApplyToPlan(planId,stravaActId){
+// Run, cross, or 'ask' for a Strava activity that completes a planned workout.
+// '' leaves it to the plan's own type. Rides, skis, strength and recovery are
+// sorted by stravaApplyToPlan itself.
+function stravaPlanKind(act,p){
+  var c=stravaCategory(act),t=stravaSport(act);
+  if(isCycling()||['run','hike','cross'].indexOf(c)===-1)return'';
+  if(c==='cross'){
+    if(t&&t!=='Workout'&&t!=='HighIntensityIntervalTraining')return'cross';
+    return p.type==='Cross Train'&&!planRunOrCross(p)?'cross':'ask';
+  }
+  return p.type==='Cross Train'||planRunOrCross(p)?'ask':'';
+}
+function showStravaKindPrompt(planId,item){
+  var act=item.stravaAct,actId=String(act.id),p=DB.plans.find(function(x){return x.id===planId;});
+  var sport=stravaSport(act).replace(/([a-z])([A-Z])/g,'$1 $2'),guess=stravaCategory(act)==='run'?'run':'';
+  var btn=function(kind,label){return'<button class="btn '+(!guess||guess===kind?'btn-pink':'btn-outline')+'" style="justify-content:center" onclick="stravaApplyToPlan(\''+planId+'\',\''+actId+'\',\''+kind+'\')">'+label+'</button>';};
+  closeAllModals();
+  var wrap=document.createElement('div');
+  wrap.className='modal-overlay';
+  wrap.innerHTML='<div class="modal" style="max-width:400px">'+
+    '<div class="modal-title">Run or cross training?<button class="modal-close" onclick="closeAllModals();processNextStravaItem()">✕</button></div>'+
+    '<div style="font-size:15px;font-weight:600;color:var(--text)">'+escHtml(act.name||'Strava activity')+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin:4px 0 4px">Planned: '+escHtml(p.type+(p.desc?' — '+p.desc:''))+'</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:16px">'+(sport?'Strava has this as: '+escHtml(sport):'')+'</div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+btn('run','Run')+btn('cross','Cross training')+'</div>'+
+  '</div>';
+  document.getElementById('modal-container').appendChild(wrap);
+}
+function stravaApplyToPlan(planId,stravaActId,kind){
   var qItem=stravaMatchQueue.find(function(i){return String(i.stravaAct.id)===stravaActId;});
   var p=DB.plans.find(function(pl){return pl.id===planId;});
+  if(qItem&&p&&!kind){
+    kind=stravaPlanKind(qItem.stravaAct,p);
+    if(kind==='ask'){showStravaKindPrompt(planId,qItem);return;}
+  }
   if(qItem&&p){
     var act=qItem.stravaAct;
     p.completed=true;
@@ -5173,7 +5256,16 @@ function stravaApplyToPlan(planId,stravaActId){
     else if(sCat==='strength')p.actualActivityType='Strength';
     else if(sCat==='ski'){p.actualActivityType='Cross Train';p.actualCrossSubtype=stravaSkiSubtype(act);}
     else if(sCat==='ride'&&!isCycling()){p.actualActivityType='Cross Train';p.actualCrossSubtype=stravaBikeSubtype(act);}
+    else if(kind){
+      p.actualActivityType=planDoneType(p,kind);
+      if(kind==='run')delete p.actualCrossSubtype;
+      else p.actualCrossSubtype=sCat==='hike'?'Hike':sCat==='cross'&&sType&&sType!=='Workout'?sType.replace(/([a-z])([A-Z])/g,'$1 $2'):'Cross Train';
+    }
     upsertActivityFromPlan(p);
+    if(kind==='run'&&sCat==='hike'){
+      var hikeLogged=DB.runs.find(function(r){return r.planId===p.id;});
+      if(hikeLogged){hikeLogged.runType='hike';hikeLogged.terrain='trail';}
+    }
     if(sCat==='ride'){
       var rideLogged=DB.crosses.concat(DB.runs).find(function(r){return r.planId===p.id;});
       if(rideLogged){Object.assign(rideLogged,stravaPower(act));if(stravaIsIndoorRide(act))rideLogged.trainer=true;}
